@@ -187,36 +187,45 @@ export const SUBTITLES_SCENE3: SubtitleEntry[] = [
   },
 ];
 
-/** Scene 4 subtitles — timed to 04_flow_prototype.mp3 (38.40s actual) */
+/**
+ * Scene 4 subtitles — timed to 04_flow_prototype.mp3 (38.40s actual)
+ * Speech pauses via silencedetect:
+ *   0.00s –  5.55s (pause 5.55–6.07s) -> Step 1 -> Step 2 at 5.87s (frame 176)
+ *   6.07s – 10.53s (pause 10.53–11.02s)
+ *  11.02s – 15.93s (pause 15.93–16.43s) -> Step 2 -> Step 3 at 16.20s (frame 486)
+ *  16.43s – 23.19s (pause 23.19–23.75s) -> Step 3 -> Step 4 at 23.50s (frame 705)
+ *  23.75s – 32.50s
+ *  32.50s – 38.19s (dramatic pause 36.07–36.43s before "without confronting")
+ */
 export const SUBTITLES_SCENE4: SubtitleEntry[] = [
   {
     startSec: 0.0,
-    endSec: 5.0,
+    endSec: 5.75,
     text: "Here's the user flow. Citizens start Night Walk mode or tap manual SOS.",
   },
   {
-    startSec: 5.0,
-    endSec: 10.5,
+    startSec: 5.95,
+    endSec: 10.75,
     text: "On-device TFLite YAMNet listens passively for screams or crashes.",
   },
   {
-    startSec: 10.5,
-    endSec: 16.5,
+    startSec: 10.95,
+    endSec: 16.15,
     text: "When triggered, a 10-second vibration countdown lets users cancel false alarms.",
   },
   {
-    startSec: 16.5,
-    endSec: 24.5,
+    startSec: 16.35,
+    endSec: 23.4,
     text: "If uncancelled, encrypted GPS coordinates stream via Supabase to the Linmas dashboard as a flashing alert.",
   },
   {
-    startSec: 24.5,
-    endSec: 32.0,
+    startSec: 23.65,
+    endSec: 32.5,
     text: "Once Linmas verifies it, our PostGIS query finds nearby citizens within 500 meters, sending verified alerts and navigation routes",
   },
   {
-    startSec: 32.0,
-    endSec: 38.0,
+    startSec: 32.5,
+    endSec: 38.3,
     text: "so neighbors can serve as witnesses or give first aid safely—without confronting perpetrators.",
   },
 ];
