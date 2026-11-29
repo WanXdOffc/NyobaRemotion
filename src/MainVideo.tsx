@@ -1,5 +1,5 @@
 import React from "react";
-import { Audio, interpolate, Series, useCurrentFrame } from "remotion";
+import { Audio, interpolate, Series } from "remotion";
 import { staticFile } from "remotion";
 import { SCENE_FRAMES, TOTAL_FRAMES } from "./config/timing";
 import { Scene1Hook } from "./scenes/Scene1Hook";
@@ -10,23 +10,30 @@ import { Scene5Progress } from "./scenes/Scene5Progress";
 
 /**
  * MainVideo — composes all 5 scenes via <Series>.
- * Global BGM plays across all scenes at volume 0.06 with a smooth fade-out
- * in the final 45 frames.
+ *
+ * Performance notes:
+ * - NO useCurrentFrame() here: the parent component must NOT re-render
+ *   every frame, so BGM volume is passed as a callback function.
+ *   Remotion calls the callback internally without triggering a React re-render.
+ * - Each scene component reads its own local frame via useCurrentFrame()
+ *   inside its own Series.Sequence context.
  */
 export const MainVideo: React.FC = () => {
-  const frame = useCurrentFrame();
-
-  // BGM volume: 0.06 normally, fade to 0 over last 45 frames
-  const bgmVolume = interpolate(
-    frame,
-    [TOTAL_FRAMES - 45, TOTAL_FRAMES],
-    [0.06, 0],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-  );
+  /**
+   * Volume callback — called by Remotion's audio engine per frame.
+   * Keeps MainVideo and <Series> outside the per-frame render cycle.
+   */
+  const bgmVolume = (f: number) =>
+    interpolate(
+      f,
+      [TOTAL_FRAMES - 45, TOTAL_FRAMES],
+      [0.06, 0],
+      { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+    );
 
   return (
     <>
-      {/* Global background music — subtle ambient underlay */}
+      {/* Global background music — 0.06 volume, fades out over final 45 frames */}
       <Audio
         src={staticFile("audio/bgm1.mp3")}
         volume={bgmVolume}

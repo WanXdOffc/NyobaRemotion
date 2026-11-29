@@ -1,25 +1,25 @@
 import React from "react";
-import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import { interpolate, useCurrentFrame } from "remotion";
 import type { SubtitleEntry } from "../config/data";
 
 interface SubtitleOverlayProps {
   subtitles: SubtitleEntry[];
+  /** Frames per second — default 30. Pass from useVideoConfig() if needed. */
+  fps?: number;
 }
 
 /**
  * Persistent bottom-center subtitle renderer.
- * Synced to each scene's local frame (passed via useCurrentFrame inside the scene's Series.Sequence).
- * - Position: bottom 42px, center-aligned
- * - Container: rgba(11, 17, 32, 0.82), borderRadius 12px, padding 12px 24px
- * - Text: 34px SemiBold white
- * - Animation: smooth fade via interpolate()
+ * Synced to each scene's local frame via useCurrentFrame().
+ *
+ * Performance: only opacity changes per frame — no layout reflow.
+ * Text swaps only on subtitle boundary changes (rare).
  */
 export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
   subtitles,
+  fps = 30,
 }) => {
   const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-
   const currentTimeSec = frame / fps;
 
   // Find the active subtitle entry
@@ -29,20 +29,13 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
 
   if (!active) return null;
 
-  // Fade in over first 6 frames of the subtitle, fade out over last 6 frames
-  const fadeInFrames = 6;
-  const fadeOutFrames = 6;
   const startFrame = active.startSec * fps;
   const endFrame = active.endSec * fps;
+  const fadeFrames = 6;
 
   const opacity = interpolate(
     frame,
-    [
-      startFrame,
-      startFrame + fadeInFrames,
-      endFrame - fadeOutFrames,
-      endFrame,
-    ],
+    [startFrame, startFrame + fadeFrames, endFrame - fadeFrames, endFrame],
     [0, 1, 1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
@@ -57,6 +50,7 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
         display: "flex",
         justifyContent: "center",
         alignItems: "center",
+        // opacity is the only property that changes per frame — GPU composited
         opacity,
         zIndex: 100,
         pointerEvents: "none",
