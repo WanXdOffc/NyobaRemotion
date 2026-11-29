@@ -3,6 +3,7 @@ import {
   Audio,
   Img,
   interpolate,
+  Sequence,
   spring,
   staticFile,
   useCurrentFrame,
@@ -37,19 +38,22 @@ const FONT_MONO =
 
 // ─── Scene Timing & Exact Audio-Synced Step Boundaries ───────
 // SCENE_FRAMES.scene4 = 1161 frames (38.67s @ 30fps)
-// Audio phrase pauses from silencedetect:
-//   Step 1 (0..176):    0.00s –  5.87s (~15.2%) "start Night Walk or manual SOS"
-//   Step 2 (176..486):  5.87s – 16.20s (~26.7%) "YAMNet + 10s vibration countdown"
-//   Step 3 (486..705): 16.20s – 23.50s (~18.9%) "encrypted GPS -> Linmas flashing alert"
-//   Step 4 (705..1161):23.50s – 38.67s (~39.3%) "Linmas verifies -> PostGIS 500m -> safe route"
+//   Step 1 (0..176):    0.00s –  5.87s (~15.2%)
+//   Step 2 (176..486):  5.87s – 16.20s (~26.7%)
+//   Step 3 (486..705): 16.20s – 23.50s (~18.9%)
+//   Step 4 (705..1161):23.50s – 38.67s (~39.3%)
 const SCENE4_TOTAL_FRAMES = SCENE_FRAMES.scene4;
 const STEP1_END = 176;
 const STEP2_END = 486;
 const STEP3_END = 705;
 
-const CROSS_FADE = 8;
-const FADE_IN_FRAMES = 8;
-const FADE_OUT_FRAMES = 10;
+// Step 3 Verified trigger frame: 60% into Step 3 (219 * 0.6 = 131 -> global 617)
+const STEP3_VERIFIED_LOCAL_FRAME = Math.round((STEP3_END - STEP2_END) * 0.6);
+const STEP3_VERIFIED_GLOBAL_FRAME = STEP2_END + STEP3_VERIFIED_LOCAL_FRAME;
+
+const CROSS_FADE = 6;
+const FADE_IN_FRAMES = 6;
+const FADE_OUT_FRAMES = 6;
 const SAFE_BOTTOM_PX = 160;
 
 const STEPS = [
@@ -59,16 +63,16 @@ const STEPS = [
   { id: 4, label: "04 500m Routing" },
 ];
 
-function smoothSpring(
+function snappySpring(
   frame: number,
   delayFrames: number,
   fps: number,
-  stiffness = 180
+  stiffness = 170
 ): number {
   return spring({
     frame: frame - delayFrames,
     fps,
-    config: { damping: 200, stiffness, mass: 1 },
+    config: { damping: 24, stiffness, mass: 0.9 },
   });
 }
 
@@ -220,9 +224,14 @@ const Step1Activate: React.FC<{ frame: number; fps: number }> = ({
   fps,
 }) => {
   const envOpacity = stepEnvelope(frame, 0, STEP1_END, true, false);
-  const leftSpring = smoothSpring(frame, 4, fps);
-  const phone1Spring = smoothSpring(frame, 10, fps);
-  const phone2Spring = smoothSpring(frame, 18, fps);
+  const driftScale = interpolate(frame, [0, STEP1_END], [1.0, 1.022], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  const leftSpring = snappySpring(frame, 3, fps);
+  const phone1Spring = snappySpring(frame, 8, fps);
+  const phone2Spring = snappySpring(frame, 14, fps);
 
   return (
     <div
@@ -234,6 +243,9 @@ const Step1Activate: React.FC<{ frame: number; fps: number }> = ({
         alignItems: "center",
         gap: 56,
         opacity: envOpacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
       {/* Left Column: Explanation */}
@@ -243,8 +255,11 @@ const Step1Activate: React.FC<{ frame: number; fps: number }> = ({
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
-          opacity: interpolate(leftSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(leftSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(leftSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(leftSpring, [0, 1], [18, 0])}px) scale(${interpolate(leftSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -338,8 +353,11 @@ const Step1Activate: React.FC<{ frame: number; fps: number }> = ({
       >
         <div
           style={{
-            opacity: interpolate(phone1Spring, [0, 1], [0, 1]),
-            transform: `translateY(${interpolate(phone1Spring, [0, 1], [16, 0])}px)`,
+            opacity: interpolate(phone1Spring, [0, 1], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+            transform: `translateY(${interpolate(phone1Spring, [0, 1], [18, 0])}px) scale(${interpolate(phone1Spring, [0, 1], [0.98, 1.0])})`,
             willChange: "transform, opacity",
           }}
         >
@@ -353,8 +371,11 @@ const Step1Activate: React.FC<{ frame: number; fps: number }> = ({
 
         <div
           style={{
-            opacity: interpolate(phone2Spring, [0, 1], [0, 1]),
-            transform: `translateY(${interpolate(phone2Spring, [0, 1], [16, 0])}px)`,
+            opacity: interpolate(phone2Spring, [0, 1], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+            transform: `translateY(${interpolate(phone2Spring, [0, 1], [18, 0])}px) scale(${interpolate(phone2Spring, [0, 1], [0.98, 1.0])})`,
             willChange: "transform, opacity",
           }}
         >
@@ -379,9 +400,23 @@ const Step2DetectCancel: React.FC<{ frame: number; fps: number }> = ({
   const localFrame = Math.max(0, frame - STEP1_END);
   const stepDuration = STEP2_END - STEP1_END; // 310 frames
   const envOpacity = stepEnvelope(frame, STEP1_END, STEP2_END, false, false);
+  const driftScale = interpolate(
+    frame,
+    [STEP1_END, STEP2_END],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
-  const phoneSpring = smoothSpring(localFrame, 2, fps);
-  const panelSpring = smoothSpring(localFrame, 6, fps);
+  const phoneSpring = snappySpring(localFrame, 2, fps);
+  const panelSpring = snappySpring(localFrame, 6, fps);
+
+  // Soft pulsing red urgency border via Math.sin(frame * 0.25)
+  const pulseAlpha = interpolate(
+    Math.sin(localFrame * 0.25),
+    [-1, 1],
+    [0.35, 0.95]
+  );
+  const pulsingRedBorder = `rgba(239, 68, 68, ${pulseAlpha})`;
 
   // Smooth cross-fade between detection and countdown screen halfway through Step 2
   const screenTransition = interpolate(
@@ -392,7 +427,6 @@ const Step2DetectCancel: React.FC<{ frame: number; fps: number }> = ({
   );
 
   // SVG Circular 10s Countdown
-  // Countdown begins shortly into Step 2 and runs down to 0s before Step 3
   const countdownStart = Math.round(stepDuration * 0.35);
   const countdownEnd = stepDuration - 14;
   const countdownProgress = interpolate(
@@ -417,16 +451,22 @@ const Step2DetectCancel: React.FC<{ frame: number; fps: number }> = ({
         alignItems: "center",
         gap: 64,
         opacity: envOpacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
-      {/* Left Column: Large PhoneMockup */}
+      {/* Left Column: Large PhoneMockup with pulsing red urgency border */}
       <div
         style={{
           flex: 42,
           display: "flex",
           justifyContent: "center",
-          opacity: interpolate(phoneSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(phoneSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(phoneSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(phoneSpring, [0, 1], [18, 0])}px) scale(${interpolate(phoneSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -437,7 +477,7 @@ const Step2DetectCancel: React.FC<{ frame: number; fps: number }> = ({
           width={296}
           height={636}
           objectFit="contain"
-          borderColor={RED}
+          borderColor={pulsingRedBorder}
           label="FIGMA UI MOCKUP"
         />
       </div>
@@ -446,8 +486,11 @@ const Step2DetectCancel: React.FC<{ frame: number; fps: number }> = ({
       <div
         style={{
           flex: 58,
-          opacity: interpolate(panelSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(panelSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(panelSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(panelSpring, [0, 1], [18, 0])}px) scale(${interpolate(panelSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -641,19 +684,53 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
   const localFrame = Math.max(0, frame - STEP2_END);
   const stepDuration = STEP3_END - STEP2_END; // 219 frames
   const envOpacity = stepEnvelope(frame, STEP2_END, STEP3_END, false, false);
+  const driftScale = interpolate(
+    frame,
+    [STEP2_END, STEP3_END],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
-  const leftSpring = smoothSpring(localFrame, 2, fps);
-  const browserSpring = smoothSpring(localFrame, 6, fps);
+  const leftSpring = snappySpring(localFrame, 2, fps);
+  const browserSpring = snappySpring(localFrame, 6, fps);
 
-  // First ~60% of Step 3: flashing red alert; final ~40%: verified emerald
-  const isVerified = localFrame >= stepDuration * 0.6;
+  // Alert state -> Verified state at STEP3_VERIFIED_LOCAL_FRAME (131)
+  const isVerified = localFrame >= STEP3_VERIFIED_LOCAL_FRAME;
+
+  // Deterministic urgency pulse on browser border + alert badge
+  const pulseAlpha = interpolate(
+    Math.sin(localFrame * 0.25),
+    [-1, 1],
+    [0.35, 0.95]
+  );
   const blinkOpacity = interpolate(
     Math.sin(localFrame * 0.38),
     [-1, 1],
     [0.45, 1.0]
   );
 
-  // Subtle vertical pan on tall 992x2466 Linmas dashboard to show KPIs + alert queue
+  // Pop scale on VERIFIED transition: 1.0 -> 1.06 -> 1.0
+  const verifiedElapsed = Math.max(0, localFrame - STEP3_VERIFIED_LOCAL_FRAME);
+  const badgePopScale = isVerified
+    ? interpolate(verifiedElapsed, [0, 5, 13], [1.0, 1.06, 1.0], {
+        extrapolateLeft: "clamp",
+        extrapolateRight: "clamp",
+      })
+    : 1.0;
+  const browserBorderColor = isVerified
+    ? EMERALD
+    : `rgba(239, 68, 68, ${pulseAlpha})`;
+
+  // Streaming data flow along Supabase Realtime + Encrypted GPS arrow
+  const flowPhase1 = (localFrame % 45) / 45;
+  const flowPhase2 = ((localFrame + 22) % 45) / 45;
+  const packetX1 = interpolate(flowPhase1, [0, 1], [6, 126]);
+  const packetX2 = interpolate(flowPhase2, [0, 1], [6, 126]);
+  const packetAlpha1 = interpolate(flowPhase1, [0, 0.15, 0.85, 1], [0, 1, 1, 0]);
+  const packetAlpha2 = interpolate(flowPhase2, [0, 0.15, 0.85, 1], [0, 1, 1, 0]);
+  const dashOffset = -(localFrame * 1.0);
+
+  // Subtle vertical pan on tall 992x2466 Linmas dashboard
   const scrollY = interpolate(
     localFrame,
     [16, stepDuration - 20],
@@ -671,6 +748,8 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
         border: "1px solid rgba(16, 185, 129, 0.45)",
         borderRadius: 4,
         padding: "3px 10px",
+        transform: `scale(${badgePopScale})`,
+        willChange: "transform",
       }}
     >
       <span
@@ -730,9 +809,12 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
         alignItems: "center",
         gap: 28,
         opacity: envOpacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
-      {/* Left (~26%): Compact PhoneMockup + SVG Arrow */}
+      {/* Left (~26%): Compact PhoneMockup + Streaming Data Arrow */}
       <div
         style={{
           flex: "0 0 26%",
@@ -740,8 +822,11 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
           alignItems: "center",
           justifyContent: "space-between",
           gap: 16,
-          opacity: interpolate(leftSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(leftSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(leftSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(leftSpring, [0, 1], [18, 0])}px) scale(${interpolate(leftSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -753,7 +838,7 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
           borderColor={BLUE}
         />
 
-        {/* Arrow Connector pointing into Browser */}
+        {/* Animated Data Flow Connector pointing into Browser */}
         <div
           style={{
             flex: 1,
@@ -776,17 +861,45 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
           >
             Supabase Realtime + Encrypted GPS
           </span>
-          <svg width="100%" height={20} viewBox="0 0 140 20">
+          <svg width="100%" height={22} viewBox="0 0 140 22">
+            {/* Base track */}
             <line
               x1={4}
-              y1={10}
+              y1={11}
               x2={126}
-              y2={10}
-              stroke={CYAN}
+              y2={11}
+              stroke="rgba(56, 189, 248, 0.25)"
               strokeWidth={2}
             />
+            {/* Animated dashed flow */}
+            <line
+              x1={4}
+              y1={11}
+              x2={126}
+              y2={11}
+              stroke={CYAN}
+              strokeWidth={2}
+              strokeDasharray="6 8"
+              strokeDashoffset={dashOffset}
+            />
+            {/* Streaming light packets */}
+            <circle
+              cx={packetX1}
+              cy={11}
+              r={3.5}
+              fill={CYAN}
+              opacity={packetAlpha1}
+            />
+            <circle
+              cx={packetX2}
+              cy={11}
+              r={3}
+              fill={TEXT_PRIMARY}
+              opacity={packetAlpha2 * 0.9}
+            />
+            {/* Arrowhead */}
             <polyline
-              points="120,4 130,10 120,16"
+              points="120,5 130,11 120,17"
               fill="none"
               stroke={CYAN}
               strokeWidth={2}
@@ -797,12 +910,15 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
         </div>
       </div>
 
-      {/* Right (~74%): Large BrowserMockup */}
+      {/* Right (~74%): Large BrowserMockup with pulsing red -> emerald border */}
       <div
         style={{
           flex: 1,
-          opacity: interpolate(browserSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(browserSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(browserSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(browserSpring, [0, 1], [18, 0])}px) scale(${interpolate(browserSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -812,6 +928,7 @@ const Step3LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
           height={615}
           scrollY={scrollY}
           statusBadge={statusBadge}
+          borderColor={browserBorderColor}
           label="FIGMA UI MOCKUP  •  LINMAS VERIFICATION CENTER"
         />
       </div>
@@ -832,9 +949,15 @@ const Step4PostgisAlert: React.FC<{ frame: number; fps: number }> = ({
     false,
     true
   );
+  const driftScale = interpolate(
+    frame,
+    [STEP3_END, SCENE4_TOTAL_FRAMES],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
-  const leftSpring = smoothSpring(localFrame, 2, fps);
-  const rightSpring = smoothSpring(localFrame, 8, fps);
+  const leftSpring = snappySpring(localFrame, 2, fps);
+  const rightSpring = snappySpring(localFrame, 8, fps);
 
   // Expanding radar ring cycle every 60 frames (2s)
   const radarCycle = (localFrame % 60) / 60;
@@ -851,6 +974,9 @@ const Step4PostgisAlert: React.FC<{ frame: number; fps: number }> = ({
         alignItems: "center",
         gap: 44,
         opacity: envOpacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
       {/* Left (~56%): Actual PostGIS Proof + 500m SVG Radar */}
@@ -859,8 +985,11 @@ const Step4PostgisAlert: React.FC<{ frame: number; fps: number }> = ({
           flex: 56,
           display: "flex",
           flexDirection: "column",
-          opacity: interpolate(leftSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(leftSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(leftSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(leftSpring, [0, 1], [18, 0])}px) scale(${interpolate(leftSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -1106,8 +1235,11 @@ const Step4PostgisAlert: React.FC<{ frame: number; fps: number }> = ({
           flexDirection: "column",
           alignItems: "center",
           gap: 14,
-          opacity: interpolate(rightSpring, [0, 1], [0, 1]),
-          transform: `translateY(${interpolate(rightSpring, [0, 1], [14, 0])}px)`,
+          opacity: interpolate(rightSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(rightSpring, [0, 1], [18, 0])}px) scale(${interpolate(rightSpring, [0, 1], [0.98, 1.0])})`,
           willChange: "transform, opacity",
         }}
       >
@@ -1178,7 +1310,7 @@ export const Scene4UserFlow: React.FC = () => {
   // Stepper & BrandHeader dot switch to Red during detection/alert phase
   const isAlertPhase =
     activeStep === 2 ||
-    (activeStep === 3 && frame - STEP2_END < (STEP3_END - STEP2_END) * 0.6);
+    (activeStep === 3 && frame - STEP2_END < STEP3_VERIFIED_LOCAL_FRAME);
 
   return (
     <div
@@ -1193,6 +1325,33 @@ export const Scene4UserFlow: React.FC = () => {
     >
       {/* Narration */}
       <Audio src={staticFile("audio/04_flow_prototype.mp3")} volume={1.0} />
+
+      {/* SFX: Whoosh on Scene start and every Step transition (1->2->3->4) */}
+      <Sequence durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+      <Sequence from={STEP1_END} durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+      <Sequence from={STEP2_END} durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+      <Sequence from={STEP3_END} durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+
+      {/* SFX: Alert chime at start of Step 2 (10s countdown) & Step 3 (Live Incident Alert) */}
+      <Sequence from={STEP1_END} durationInFrames={45}>
+        <Audio src={staticFile("SFX/alert.mp3")} volume={0.22} />
+      </Sequence>
+      <Sequence from={STEP2_END} durationInFrames={45}>
+        <Audio src={staticFile("SFX/alert.mp3")} volume={0.22} />
+      </Sequence>
+
+      {/* SFX: Verified chime when status flips to VERIFIED BY LINMAS */}
+      <Sequence from={STEP3_VERIFIED_GLOBAL_FRAME} durationInFrames={25}>
+        <Audio src={staticFile("SFX/verified.mp3")} volume={0.24} />
+      </Sequence>
 
       {/* Static radial gradient */}
       <div
@@ -1220,6 +1379,7 @@ export const Scene4UserFlow: React.FC = () => {
           flexDirection: "column",
         }}
       >
+        {/* Top Header & Stepper stay rock solid outside step drift */}
         <BrandHeader signalColor={isAlertPhase ? RED : BLUE} />
 
         <FlowStepper activeStep={activeStep} isAlertPhase={isAlertPhase} />
@@ -1244,10 +1404,10 @@ export const Scene4UserFlow: React.FC = () => {
         </div>
       </div>
 
-      {/* Subtitles */}
+      {/* Subtitles (rock solid) */}
       <SubtitleOverlay subtitles={SUBTITLES_SCENE4} fps={fps} />
 
-      {/* #0B1120 fade-out overlay (last 10 frames) */}
+      {/* #0B1120 fade-out overlay (last 6 frames) */}
       {fadeOutOpacity > 0 && (
         <div
           style={{

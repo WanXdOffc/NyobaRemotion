@@ -2,6 +2,7 @@ import React from "react";
 import {
   Audio,
   interpolate,
+  Sequence,
   spring,
   staticFile,
   useCurrentFrame,
@@ -12,7 +13,7 @@ import { SUBTITLES_SCENE3, SURVEY_ITEMS } from "../config/data";
 import { BrandHeader } from "../components/BrandHeader";
 import { SubtitleOverlay } from "../components/SubtitleOverlay";
 
-// ─── Midnight-Navy Palette (consistent with Scene 2) ─────────
+// ─── Midnight-Navy Palette ───────────────────────────────────
 const BG = "#0B1120";
 const CARD_BG = "#111B2E";
 const CARD_BORDER = "rgba(148, 163, 184, 0.16)";
@@ -40,22 +41,22 @@ const FONT_MONO =
 const SCENE3_TOTAL_FRAMES = SCENE_FRAMES.scene3;
 const SPLIT_FRAME = 573;
 
-const FADE_IN_FRAMES = 8;
-const FADE_OUT_FRAMES = 10;
-const ACT_TRANSITION_FRAMES = 10;
+const FADE_IN_FRAMES = 6;
+const FADE_OUT_FRAMES = 6;
+const ACT_TRANSITION_FRAMES = 6;
 
 // Act 1 animation offsets
-const ACT1_LEFT_START = 4;
-const ACT1_HIGHLIGHT_START = 14;
-const BAR_BASE_START = 18;
+const ACT1_LEFT_START = 3;
+const ACT1_HIGHLIGHT_START = 12;
+const BAR_BASE_START = 16;
 const BAR_STAGGER = 6;
 
 // Act 2 relative offsets (from SPLIT_FRAME)
 const ACT2_HEADER_START = 0;
-const ACT2_PANELS_START = 8;
-const ACT2_LINE_START = 12;
-const ACT2_LINE_END = 36;
-const BENEFITS_BASE_START = 24;
+const ACT2_PANELS_START = 6;
+const ACT2_LINE_START = 10;
+const ACT2_LINE_END = 30;
+const BENEFITS_BASE_START = 20;
 const BENEFIT_STAGGER = 5;
 
 const SAFE_BOTTOM_PX = 160;
@@ -78,16 +79,16 @@ const EXPECTED_BENEFITS = [
   },
 ];
 
-function smoothSpring(
+function snappySpring(
   frame: number,
   delayFrames: number,
   fps: number,
-  stiffness = 180
+  stiffness = 170
 ): number {
   return spring({
     frame: frame - delayFrames,
     fps,
-    config: { damping: 200, stiffness, mass: 1 },
+    config: { damping: 24, stiffness, mass: 0.9 },
   });
 }
 
@@ -144,7 +145,9 @@ const SurveyBarRow: React.FC<{
   fps: number;
   delayFrames: number;
 }> = ({ label, percentage, color, frame, fps, delayFrames }) => {
-  const progress = smoothSpring(frame, delayFrames, fps, 110);
+  const rawProgress = snappySpring(frame, delayFrames, fps, 150);
+  // Clamp numeric display & scaleX cleanly so percentages never overshoot
+  const progress = Math.max(0, Math.min(1, rawProgress));
   const displayPct = (percentage * progress).toFixed(1);
   const targetScaleX = (percentage / 100) * progress;
 
@@ -219,14 +222,31 @@ const Act1Problem: React.FC<{ frame: number; fps: number }> = ({
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  const leftProgress = smoothSpring(frame, ACT1_LEFT_START, fps);
-  const leftOpacity = interpolate(leftProgress, [0, 1], [0, 1]);
-  const leftY = interpolate(leftProgress, [0, 1], [14, 0]);
+  // Continuous camera drift across Act 1
+  const driftScale = interpolate(frame, [0, SPLIT_FRAME], [1.0, 1.022], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
-  const boxProgress = smoothSpring(frame, ACT1_HIGHLIGHT_START, fps, 140);
-  const boxOpacity = interpolate(boxProgress, [0, 1], [0, 1]);
-  const boxY = interpolate(boxProgress, [0, 1], [12, 0]);
-  const heroPct = (82.4 * boxProgress).toFixed(1);
+  const leftProgress = snappySpring(frame, ACT1_LEFT_START, fps);
+  const leftOpacity = interpolate(leftProgress, [0, 1], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const leftY = interpolate(leftProgress, [0, 1], [18, 0]);
+  const leftScale = interpolate(leftProgress, [0, 1], [0.98, 1.0]);
+
+  const boxProgress = snappySpring(frame, ACT1_HIGHLIGHT_START, fps, 160);
+  const boxOpacity = interpolate(boxProgress, [0, 1], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const boxY = interpolate(boxProgress, [0, 1], [16, 0]);
+  const heroPct = (82.4 * Math.max(0, Math.min(1, boxProgress))).toFixed(1);
+
+  const rightProgress = snappySpring(frame, ACT1_LEFT_START + 4, fps);
+  const rightY = interpolate(rightProgress, [0, 1], [18, 0]);
+  const rightScale = interpolate(rightProgress, [0, 1], [0.98, 1.0]);
 
   const riskItems = SURVEY_ITEMS.filter((item) => item.group === "risk");
   const barrierItems = SURVEY_ITEMS.filter((item) => item.group === "barrier");
@@ -241,6 +261,9 @@ const Act1Problem: React.FC<{ frame: number; fps: number }> = ({
         alignItems: "center",
         gap: 64,
         opacity: act1Opacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
       {/* Left Column (~38%) */}
@@ -251,7 +274,7 @@ const Act1Problem: React.FC<{ frame: number; fps: number }> = ({
           flexDirection: "column",
           alignItems: "flex-start",
           opacity: leftOpacity,
-          transform: `translateY(${leftY}px)`,
+          transform: `translateY(${leftY}px) scale(${leftScale})`,
           willChange: "transform, opacity",
         }}
       >
@@ -350,6 +373,8 @@ const Act1Problem: React.FC<{ frame: number; fps: number }> = ({
           display: "flex",
           flexDirection: "column",
           gap: 30,
+          transform: `translateY(${rightY}px) scale(${rightScale})`,
+          willChange: "transform",
         }}
       >
         {/* Group 1: Perceived High-Risk Areas */}
@@ -429,12 +454,25 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  const headerProgress = smoothSpring(localFrame, ACT2_HEADER_START, fps);
-  const headerY = interpolate(headerProgress, [0, 1], [12, 0]);
+  // Continuous camera drift across Act 2
+  const driftScale = interpolate(
+    frame,
+    [SPLIT_FRAME, SCENE3_TOTAL_FRAMES],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
-  const panelProgress = smoothSpring(localFrame, ACT2_PANELS_START, fps);
-  const panelOpacity = interpolate(panelProgress, [0, 1], [0, 1]);
-  const panelY = interpolate(panelProgress, [0, 1], [14, 0]);
+  const headerProgress = snappySpring(localFrame, ACT2_HEADER_START, fps);
+  const headerY = interpolate(headerProgress, [0, 1], [18, 0]);
+  const headerScale = interpolate(headerProgress, [0, 1], [0.98, 1.0]);
+
+  const panelProgress = snappySpring(localFrame, ACT2_PANELS_START, fps);
+  const panelOpacity = interpolate(panelProgress, [0, 1], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const panelY = interpolate(panelProgress, [0, 1], [18, 0]);
+  const panelScale = interpolate(panelProgress, [0, 1], [0.98, 1.0]);
 
   // Progressive SVG bridge line draw
   const lineLength = 300;
@@ -446,10 +484,19 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
   );
   const nodeOpacity = interpolate(
     localFrame,
-    [ACT2_LINE_START + 6, ACT2_LINE_START + 16],
+    [ACT2_LINE_START + 4, ACT2_LINE_START + 14],
     [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
+
+  // Continuous streaming data packets (frame % 45)
+  const flowPhase1 = (localFrame % 45) / 45;
+  const flowPhase2 = ((localFrame + 22) % 45) / 45;
+  const packetX1 = interpolate(flowPhase1, [0, 1], [6, 294]);
+  const packetX2 = interpolate(flowPhase2, [0, 1], [6, 294]);
+  const packetAlpha1 = interpolate(flowPhase1, [0, 0.15, 0.85, 1], [0, 1, 1, 0]);
+  const packetAlpha2 = interpolate(flowPhase2, [0, 0.15, 0.85, 1], [0, 1, 1, 0]);
+  const dashOffset = -(localFrame * 1.1);
 
   return (
     <div
@@ -462,13 +509,19 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
         justifyContent: "center",
         gap: 32,
         opacity: act2Opacity,
+        transform: `scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
       {/* Top Header of Act 2 */}
       <div
         style={{
-          opacity: interpolate(headerProgress, [0, 1], [0, 1]),
-          transform: `translateY(${headerY}px)`,
+          opacity: interpolate(headerProgress, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${headerY}px) scale(${headerScale})`,
           willChange: "transform, opacity",
         }}
       >
@@ -506,7 +559,7 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
           alignItems: "center",
           gap: 20,
           opacity: panelOpacity,
-          transform: `translateY(${panelY}px)`,
+          transform: `translateY(${panelY}px) scale(${panelScale})`,
           willChange: "transform, opacity",
         }}
       >
@@ -569,7 +622,7 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
           </div>
         </div>
 
-        {/* Center Connector: Progressive SVG Line + Node */}
+        {/* Center Connector: Progressive SVG Line + Continuous Flowing Data Pulses */}
         <div
           style={{
             position: "relative",
@@ -580,7 +633,7 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
             justifyContent: "center",
           }}
         >
-          {/* SVG Line */}
+          {/* SVG Line + Streaming Packets */}
           <svg
             width={300}
             height={24}
@@ -604,6 +657,33 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
               strokeWidth={2}
               strokeDasharray={lineLength}
               strokeDashoffset={lineDraw}
+            />
+            {/* Animated dashed stream overlay */}
+            <line
+              x1={0}
+              y1={12}
+              x2={300}
+              y2={12}
+              stroke="#93C5FD"
+              strokeWidth={1.5}
+              strokeDasharray="6 10"
+              strokeDashoffset={dashOffset}
+              opacity={nodeOpacity * 0.65}
+            />
+            {/* Streaming light pulses */}
+            <circle
+              cx={packetX1}
+              cy={12}
+              r={4}
+              fill={CYAN}
+              opacity={nodeOpacity * packetAlpha1}
+            />
+            <circle
+              cx={packetX2}
+              cy={12}
+              r={3.5}
+              fill={TEXT_PRIMARY}
+              opacity={nodeOpacity * packetAlpha2 * 0.9}
             />
             {/* Endpoints */}
             <circle cx={4} cy={12} r={4} fill={BLUE} opacity={nodeOpacity} />
@@ -719,13 +799,17 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
         }}
       >
         {EXPECTED_BENEFITS.map((benefit, idx) => {
-          const cardProgress = smoothSpring(
+          const cardProgress = snappySpring(
             localFrame,
             BENEFITS_BASE_START + idx * BENEFIT_STAGGER,
             fps
           );
-          const cardOpacity = interpolate(cardProgress, [0, 1], [0, 1]);
-          const cardY = interpolate(cardProgress, [0, 1], [14, 0]);
+          const cardOpacity = interpolate(cardProgress, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          });
+          const cardY = interpolate(cardProgress, [0, 1], [18, 0]);
+          const cardScale = interpolate(cardProgress, [0, 1], [0.98, 1.0]);
 
           return (
             <div
@@ -738,7 +822,7 @@ const Act2Solution: React.FC<{ frame: number; fps: number }> = ({
                 borderRadius: 12,
                 padding: "24px 26px",
                 opacity: cardOpacity,
-                transform: `translateY(${cardY}px)`,
+                transform: `translateY(${cardY}px) scale(${cardScale})`,
                 willChange: "transform, opacity",
               }}
             >
@@ -814,6 +898,25 @@ export const Scene3ProblemSolution: React.FC = () => {
       {/* Narration */}
       <Audio src={staticFile("audio/03_problem_solution.mp3")} volume={1.0} />
 
+      {/* SFX: Whoosh at Scene start & Act 2 split */}
+      <Sequence durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+      <Sequence from={SPLIT_FRAME} durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+
+      {/* SFX: Subtle staggered pops as survey bars start filling */}
+      {SURVEY_ITEMS.map((item, idx) => (
+        <Sequence
+          key={`sfx-bar-${item.label}`}
+          from={BAR_BASE_START + idx * BAR_STAGGER}
+          durationInFrames={15}
+        >
+          <Audio src={staticFile("SFX/pop.mp3")} volume={0.10} />
+        </Sequence>
+      ))}
+
       {/* Static radial gradient */}
       <div
         style={{
@@ -854,10 +957,10 @@ export const Scene3ProblemSolution: React.FC = () => {
         </div>
       </div>
 
-      {/* Subtitles */}
+      {/* Subtitles (rock solid) */}
       <SubtitleOverlay subtitles={SUBTITLES_SCENE3} fps={fps} />
 
-      {/* #0B1120 fade-out overlay (last 10 frames) */}
+      {/* #0B1120 fade-out overlay (last 6 frames) */}
       {fadeOutOpacity > 0 && (
         <div
           style={{

@@ -2,6 +2,7 @@ import React from "react";
 import {
   Audio,
   interpolate,
+  Sequence,
   spring,
   staticFile,
   useCurrentFrame,
@@ -32,21 +33,21 @@ const FONT_MONO =
 
 // ─── Timing ──────────────────────────────────────────────────
 const SCENE2_TOTAL_FRAMES = Math.ceil(SCENE_DURATIONS_SEC.scene2 * FPS);
-const FADE_IN_FRAMES = 8;
-const FADE_OUT_FRAMES = 10;
+const FADE_IN_FRAMES = 6;
+const FADE_OUT_FRAMES = 6;
 
-const HERO_START = 4;
-const CARDS_BASE_START = 22;
+const HERO_START = 3;
+const CARDS_BASE_START = 18;
 const CARD_STAGGER = 5;
 
 const SAFE_BOTTOM_PX = 160;
 
-/** Smooth, zero-bounce spring helper */
-function smoothSpring(frame: number, delayFrames: number, fps: number): number {
+/** Snappy, modern spring helper */
+function snappySpring(frame: number, delayFrames: number, fps: number): number {
   return spring({
     frame: frame - delayFrames,
     fps,
-    config: { damping: 200, stiffness: 180, mass: 1 },
+    config: { damping: 24, stiffness: 170, mass: 0.9 },
   });
 }
 
@@ -98,13 +99,13 @@ export const Scene2Intro: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
 
-  // Scene fade-in (first 8 frames)
+  // Snappy 6-frame scene fade-in
   const sceneOpacity = interpolate(frame, [0, FADE_IN_FRAMES], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // Dedicated #0B1120 fade-out overlay (last 10 frames)
+  // Dedicated #0B1120 fade-out overlay (last 6 frames)
   const fadeOutOpacity = interpolate(
     frame,
     [SCENE2_TOTAL_FRAMES - FADE_OUT_FRAMES, SCENE2_TOTAL_FRAMES - 1],
@@ -112,10 +113,22 @@ export const Scene2Intro: React.FC = () => {
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  // Hero reveal
-  const heroProgress = smoothSpring(frame, HERO_START, fps);
-  const heroOpacity = interpolate(heroProgress, [0, 1], [0, 1]);
-  const heroTranslateY = interpolate(heroProgress, [0, 1], [14, 0]);
+  // Continuous micro-motion: subtle camera drift 1.00 -> 1.022 on main content only
+  const cameraDrift = interpolate(
+    frame,
+    [0, SCENE2_TOTAL_FRAMES],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+
+  // Hero reveal with snappy push (translateY 18->0 + scale 0.98->1.0)
+  const heroProgress = snappySpring(frame, HERO_START, fps);
+  const heroOpacity = interpolate(heroProgress, [0, 1], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const heroTranslateY = interpolate(heroProgress, [0, 1], [18, 0]);
+  const heroScale = interpolate(heroProgress, [0, 1], [0.98, 1.0]);
 
   return (
     <div
@@ -130,6 +143,22 @@ export const Scene2Intro: React.FC = () => {
     >
       {/* Narration */}
       <Audio src={staticFile("audio/02_intro.mp3")} volume={1.0} />
+
+      {/* SFX: Transition whoosh at frame 0 */}
+      <Sequence durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+
+      {/* SFX: Subtle staggered pop on the 4 team cards */}
+      {TEAM.map((member, idx) => (
+        <Sequence
+          key={`sfx-${member.id}`}
+          from={CARDS_BASE_START + idx * CARD_STAGGER}
+          durationInFrames={15}
+        >
+          <Audio src={staticFile("SFX/pop.mp3")} volume={0.10} />
+        </Sequence>
+      ))}
 
       {/* Subtle static CSS radial glow at top-center */}
       <div
@@ -157,10 +186,10 @@ export const Scene2Intro: React.FC = () => {
           flexDirection: "column",
         }}
       >
-        {/* Top Bar */}
+        {/* Top Bar (stays rock solid outside camera drift) */}
         <BrandHeader signalColor="#3B82F6" />
 
-        {/* Centered Hero + 4-Column Typographic Grid */}
+        {/* Centered Hero + 4-Column Typographic Grid with Subtle Camera Drift */}
         <div
           style={{
             flex: 1,
@@ -169,9 +198,12 @@ export const Scene2Intro: React.FC = () => {
             alignItems: "center",
             justifyContent: "center",
             gap: 52,
+            transform: `scale(${cameraDrift})`,
+            transformOrigin: "center center",
+            willChange: "transform",
           }}
         >
-          {/* ── Top-Center Hero (clean, no pill badge, no shield icon) ── */}
+          {/* ── Top-Center Hero ── */}
           <div
             style={{
               display: "flex",
@@ -179,7 +211,7 @@ export const Scene2Intro: React.FC = () => {
               alignItems: "center",
               textAlign: "center",
               opacity: heroOpacity,
-              transform: `translateY(${heroTranslateY}px)`,
+              transform: `translateY(${heroTranslateY}px) scale(${heroScale})`,
               willChange: "transform, opacity",
             }}
           >
@@ -248,17 +280,21 @@ export const Scene2Intro: React.FC = () => {
             }}
           >
             {TEAM.map((member, idx) => {
-              const cardProgress = smoothSpring(
+              const cardProgress = snappySpring(
                 frame,
                 CARDS_BASE_START + idx * CARD_STAGGER,
                 fps
               );
-              const cardOpacity = interpolate(cardProgress, [0, 1], [0, 1]);
+              const cardOpacity = interpolate(cardProgress, [0, 1], [0, 1], {
+                extrapolateLeft: "clamp",
+                extrapolateRight: "clamp",
+              });
               const cardTranslateY = interpolate(
                 cardProgress,
                 [0, 1],
-                [16, 0]
+                [18, 0]
               );
+              const cardScale = interpolate(cardProgress, [0, 1], [0.98, 1.0]);
               const indexLabel = String(idx + 1).padStart(2, "0");
 
               return (
@@ -277,7 +313,7 @@ export const Scene2Intro: React.FC = () => {
                     justifyContent: "space-between",
                     gap: 24,
                     opacity: cardOpacity,
-                    transform: `translateY(${cardTranslateY}px)`,
+                    transform: `translateY(${cardTranslateY}px) scale(${cardScale})`,
                     willChange: "transform, opacity",
                   }}
                 >
@@ -376,10 +412,10 @@ export const Scene2Intro: React.FC = () => {
         </div>
       </div>
 
-      {/* Subtitles */}
+      {/* Subtitles (rock solid outside camera drift) */}
       <SubtitleOverlay subtitles={SUBTITLES_SCENE2} fps={fps} />
 
-      {/* #0B1120 fade-out overlay (last 10 frames) */}
+      {/* #0B1120 fade-out overlay (last 6 frames) */}
       {fadeOutOpacity > 0 && (
         <div
           style={{

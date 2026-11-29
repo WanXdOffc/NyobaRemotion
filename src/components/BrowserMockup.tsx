@@ -12,6 +12,8 @@ interface BrowserMockupProps {
   label?: string;
   /** Optional vertical scroll offset (px) for tall web pages */
   scrollY?: number;
+  /** Optional border color override for urgency/verified state */
+  borderColor?: string;
 }
 
 const FONT_MONO =
@@ -29,6 +31,7 @@ export const BrowserMockup: React.FC<BrowserMockupProps> = ({
   statusBadge,
   label,
   scrollY = 0,
+  borderColor = "#334155",
 }) => {
   return (
     <div
@@ -46,7 +49,7 @@ export const BrowserMockup: React.FC<BrowserMockupProps> = ({
           width: "100%",
           height,
           backgroundColor: "#0F172A",
-          border: "1.5px solid #334155",
+          border: `1.5px solid ${borderColor}`,
           borderRadius: 12,
           overflow: "hidden",
           display: "flex",

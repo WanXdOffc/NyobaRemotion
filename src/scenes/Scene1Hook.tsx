@@ -4,6 +4,7 @@ import {
   interpolate,
   Loop,
   OffthreadVideo,
+  Sequence,
   spring,
   useCurrentFrame,
   useVideoConfig,
@@ -41,7 +42,7 @@ const SCENE1_TOTAL_FRAMES = Math.ceil(SCENE_DURATIONS_SEC.scene1 * FPS);
 const BG_VIDEO_FRAMES = Math.ceil(5.875 * FPS); // 177
 
 /** Frames at the END of Scene 1 over which the dark fade-out overlay animates */
-const FADE_OUT_FRAMES = 12;
+const FADE_OUT_FRAMES = 6;
 
 // ─── Helpers ──────────────────────────────────────────────────
 function pseudoNoise(idx: number, frame: number): number {
@@ -273,6 +274,11 @@ export const Scene1Hook: React.FC = () => {
     >
       {/* ── Narration ── */}
       <Audio src={staticFile("audio/01_hook.mp3")} volume={1.0} />
+
+      {/* ── SFX: Alert chime right as "Sudden danger." springs in (frame 10) ── */}
+      <Sequence from={10} durationInFrames={45}>
+        <Audio src={staticFile("SFX/alert.mp3")} volume={0.22} />
+      </Sequence>
 
       {/* ══ LAYER 0: Background video — looped so it never runs out ══
            night_walk_bg.mp4 = 5.875s (177 frames). Scene 1 = 7.07s (213 frames).

@@ -23,13 +23,13 @@ export const MainVideo: React.FC = () => {
     interpolate(
       f,
       [TOTAL_FRAMES - 45, TOTAL_FRAMES],
-      [0.06, 0],
+      [0.10, 0],
       { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
     );
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#0B1120" }}>
-      {/* Global BGM — callback volume, no re-render on MainVideo */}
+      {/* Global BGM — 0.10 volume, callback volume avoids per-frame parent re-renders */}
       <Audio
         src={staticFile("audio/bgm1.mp3")}
         volume={bgmVolume}
