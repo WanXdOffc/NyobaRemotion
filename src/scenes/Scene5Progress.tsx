@@ -10,7 +10,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { SCENE_FRAMES } from "../config/timing";
-import { SUBTITLES_SCENE5, UNIVERSITY, YAMNET_METRICS } from "../config/data";
+import { SUBTITLES_SCENE5, UNIVERSITY } from "../config/data";
 import { BrandHeader, GdgBracketLogo } from "../components/BrandHeader";
 import { SubtitleOverlay } from "../components/SubtitleOverlay";
 
@@ -18,69 +18,73 @@ import { SubtitleOverlay } from "../components/SubtitleOverlay";
 const BG = "#0B1120";
 const CARD_BG = "#111B2E";
 const CARD_BORDER = "rgba(148, 163, 184, 0.16)";
-const DIVIDER = "#1E293B";
+const TRACK_BG = "#1E293B";
 
 const TEXT_PRIMARY = "#F8FAFC";
 const TEXT_SECONDARY = "#CBD5E1";
 const TEXT_MUTED = "#94A3B8";
-const TEXT_DIM = "#64748B";
 
 const BLUE = "#3B82F6";
-const BLUE_LIGHT = "#60A5FA";
+const CYAN = "#38BDF8";
 const EMERALD = "#10B981";
 
 const FONT_SANS = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
 const FONT_MONO =
   "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
-// ─── Scene Timing ────────────────────────────────────────────
-// SCENE_FRAMES.scene5 = 853 frames (28.43s @ 30fps)
+// ─── Scene Timing (Synced to 05_progress_next.mp3: 28.16s) ────
+// SCENE_FRAMES.scene5 = 853 frames
+//   Babak 1 (0..515):    Built & Tested Today (audio 0.03s–17.12s)
+//   Babak 2 (515..815):  Roadmap to Final Day (audio 17.65s–27.02s)
+//   Babak 3 (815..853):  Outro "Thank you."   (audio 27.53s–27.93s)
 const SCENE5_TOTAL_FRAMES = SCENE_FRAMES.scene5;
-const NEXT_STEPS_FOCUS_FRAME = 515;
+const ACT2_START_FRAME = 515;
 const OUTRO_START_FRAME = 815;
 
+const SLIDE_TRANSITION = 10;
 const FADE_IN_FRAMES = 6;
-const PART1_FADE_OUT_FRAMES = 6;
-const OUTRO_FADE_IN_FRAMES = 6;
 const FINAL_FADE_OUT_FRAMES = 18;
 const SAFE_BOTTOM_PX = 160;
 
-const COMPLETED_LIST = [
+const BUILT_ACHIEVEMENTS = [
   {
-    title: "Supabase PostGIS & 500m RPC",
-    description:
-      "user_locations, incidents, GIST indexes & get_nearby_citizens verified (70.72m test).",
+    title: "PostGIS 500m Spatial RPC",
+    subtitle: "Tested • 70.72m query",
   },
   {
-    title: "Fine-Tuned YAMNet (.tflite)",
-    description:
-      "Exported into 2 on-device TFLite models (feature extractor + classifier).",
+    title: "2 Fine-Tuned YAMNet Models",
+    subtitle: "Exported to .tflite",
   },
   {
-    title: "Figma Core UI & Flutter Setup",
-    description:
-      "Initial citizen & Linmas flows designed; Flutter project initialized.",
+    title: "Core Figma UI & Flutter Base",
+    subtitle: "Citizen & Linmas flows",
   },
 ];
 
-const REMAINING_TASKS = [
+const YAMNET_GAUGES = [
+  { label: "Overall Accuracy", pct: 81 },
+  { label: "Crash Recall", pct: 93 },
+  { label: "Scream Recall", pct: 80 },
+];
+
+const ROADMAP_TIMELINE = [
   {
-    num: "01",
-    title: "TFLite + Flutter Integration",
-    description:
-      "Run on-device scream & crash inference inside active Night Walk mode.",
+    num: "1",
+    title: "Flutter + TFLite",
+    subtitle: "On-device inference",
+    triggerFrame: 10,
   },
   {
-    num: "02",
-    title: "End-to-End Realtime Routing",
-    description:
-      "Connect mobile trigger, Linmas verification, and 500m citizen alerts.",
+    num: "2",
+    title: "End-to-End Realtime",
+    subtitle: "Live alert & 500m route",
+    triggerFrame: 34,
   },
   {
-    num: "03",
-    title: "Acoustic & Field Validation",
-    description:
-      "Threshold tuning across distances and ambient street noise.",
+    num: "3",
+    title: "Field Validation",
+    subtitle: "Noise & distance tuning",
+    triggerFrame: 58,
   },
 ];
 
@@ -88,12 +92,13 @@ function snappySpring(
   frame: number,
   delayFrames: number,
   fps: number,
-  stiffness = 170
+  stiffness = 170,
+  damping = 24
 ): number {
   return spring({
     frame: frame - delayFrames,
     fps,
-    config: { damping: 24, stiffness, mass: 0.9 },
+    config: { damping, stiffness, mass: 0.9 },
   });
 }
 
@@ -137,543 +142,336 @@ const StaticGrid = React.memo<{ width: number; height: number }>(
   }
 );
 
-/** Minimalist SVG checkmark */
-const CheckIcon: React.FC = () => (
-  <svg
-    width={20}
-    height={20}
-    viewBox="0 0 20 20"
-    fill="none"
-    style={{ flexShrink: 0, marginTop: 2 }}
-  >
-    <circle cx={10} cy={10} r={9} stroke={EMERALD} strokeWidth={1.5} />
-    <path
-      d="M6.2 10.3 L8.8 12.9 L14.0 7.5"
-      stroke={EMERALD}
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
-
-// ─── Part 1: Honest Progress vs. Next Steps ──────────────────
-const Part1ProgressRoadmap: React.FC<{ frame: number; fps: number }> = ({
-  frame,
-  fps,
-}) => {
-  const part1Opacity = interpolate(
+/** Self-drawing SVG checkmark inside an emerald circle */
+const DrawingCheckCircle: React.FC<{
+  frame: number;
+  startFrame: number;
+}> = ({ frame, startFrame }) => {
+  const pathLength = 26;
+  const drawProgress = interpolate(
     frame,
-    [OUTRO_START_FRAME - PART1_FADE_OUT_FRAMES, OUTRO_START_FRAME],
-    [1, 0],
+    [startFrame, startFrame + 12],
+    [pathLength, 0],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+  const circleOpacity = interpolate(
+    frame,
+    [startFrame - 2, startFrame + 4],
+    [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  // Continuous camera drift across Part 1 (outside BrandHeader & SubtitleOverlay)
+  return (
+    <div
+      style={{
+        width: 44,
+        height: 44,
+        borderRadius: "50%",
+        backgroundColor: "rgba(16, 185, 129, 0.14)",
+        border: `2px solid ${EMERALD}`,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        opacity: circleOpacity,
+      }}
+    >
+      <svg width={24} height={24} viewBox="0 0 24 24" fill="none">
+        <path
+          d="M5.5 12.5 L10 17 L18.5 7.5"
+          stroke={EMERALD}
+          strokeWidth={2.6}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={pathLength}
+          strokeDashoffset={drawProgress}
+        />
+      </svg>
+    </div>
+  );
+};
+
+// ─── BABAK 1: Built & Tested Today (Full Screen) ─────────────
+const Babak1BuiltToday: React.FC<{ frame: number; fps: number }> = ({
+  frame,
+  fps,
+}) => {
+  // Slide left + fade out smoothly into Babak 2 over 10 frames
+  const exitProgress = interpolate(
+    frame,
+    [ACT2_START_FRAME - SLIDE_TRANSITION, ACT2_START_FRAME],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+  const actOpacity = 1 - exitProgress;
+  const actSlideX = interpolate(exitProgress, [0, 1], [0, -90]);
+
+  // Continuous camera drift
   const driftScale = interpolate(
     frame,
-    [0, OUTRO_START_FRAME],
+    [0, ACT2_START_FRAME],
     [1.0, 1.022],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  const headerSpring = snappySpring(frame, 3, fps);
+  const titleSpring = snappySpring(frame, 3, fps);
+  const reportSpring = snappySpring(frame, 14, fps);
 
-  // Right column dims at 0.35 early on, then smoothly illuminates to 1.0 when narrator starts Next Steps
-  const rightColumnOpacity = interpolate(
+  // Slow zoom-in on yamnet_report.png so report figures stay legible
+  const reportZoom = interpolate(
     frame,
-    [NEXT_STEPS_FOCUS_FRAME - 8, NEXT_STEPS_FOCUS_FRAME + 6],
-    [0.35, 1.0],
+    [0, ACT2_START_FRAME],
+    [1.0, 1.07],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
-
-  const keyMetrics = YAMNET_METRICS.slice(0, 3);
 
   return (
     <div
       style={{
         position: "absolute",
         inset: 0,
+        padding: "20px 88px 0 88px",
         display: "flex",
         flexDirection: "column",
-        opacity: part1Opacity,
+        opacity: actOpacity,
+        transform: `translateX(${actSlideX}px) scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
       }}
     >
-      {/* Top Bar stays rock solid */}
-      <BrandHeader signalColor={EMERALD} />
+      {/* Top Title with Emerald Indicator Dot (NO monospace AI slop) */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 14,
+          opacity: interpolate(titleSpring, [0, 1], [0, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
+          transform: `translateY(${interpolate(titleSpring, [0, 1], [16, 0])}px)`,
+          willChange: "transform, opacity",
+        }}
+      >
+        <div
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            backgroundColor: EMERALD,
+            flexShrink: 0,
+          }}
+        />
+        <h2
+          style={{
+            margin: 0,
+            fontFamily: FONT_SANS,
+            fontSize: 42,
+            fontWeight: 800,
+            color: TEXT_PRIMARY,
+            letterSpacing: "-0.025em",
+          }}
+        >
+          Built &amp; Tested Today
+        </h2>
+      </div>
 
-      {/* Main Content Container with Subtle Camera Drift */}
+      {/* Full-Screen 2-Side Split */}
       <div
         style={{
           flex: 1,
           display: "flex",
-          flexDirection: "column",
-          transform: `scale(${driftScale})`,
-          transformOrigin: "center center",
-          willChange: "transform",
+          alignItems: "center",
+          gap: 56,
         }}
       >
-        {/* Section Title */}
+        {/* Left (~46%): 3 Big Achievements with Self-Drawing Checkmarks */}
         <div
           style={{
-            padding: "24px 88px 0 88px",
-            opacity: interpolate(headerSpring, [0, 1], [0, 1], {
+            flex: 46,
+            display: "flex",
+            flexDirection: "column",
+            gap: 34,
+          }}
+        >
+          {BUILT_ACHIEVEMENTS.map((item, idx) => {
+            const delay = 10 + idx * 28;
+            const itemSpring = snappySpring(frame, delay, fps, 180, 22);
+            return (
+              <div
+                key={item.title}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 20,
+                  opacity: interpolate(itemSpring, [0, 1], [0, 1], {
+                    extrapolateLeft: "clamp",
+                    extrapolateRight: "clamp",
+                  }),
+                  transform: `translateY(${interpolate(itemSpring, [0, 1], [18, 0])}px) scale(${interpolate(itemSpring, [0, 1], [0.98, 1.0])})`,
+                  willChange: "transform, opacity",
+                }}
+              >
+                <DrawingCheckCircle frame={frame} startFrame={delay} />
+
+                <div>
+                  <div
+                    style={{
+                      fontFamily: FONT_SANS,
+                      fontSize: 27,
+                      fontWeight: 700,
+                      color: TEXT_PRIMARY,
+                      letterSpacing: "-0.015em",
+                      lineHeight: 1.2,
+                    }}
+                  >
+                    {item.title}
+                  </div>
+                  <div
+                    style={{
+                      marginTop: 6,
+                      fontFamily: FONT_SANS,
+                      fontSize: 19,
+                      fontWeight: 400,
+                      color: TEXT_MUTED,
+                    }}
+                  >
+                    {item.subtitle}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Right (~54%): LARGE yamnet_report.png + 3 Animated Metric Gauges */}
+        <div
+          style={{
+            flex: 54,
+            display: "flex",
+            flexDirection: "column",
+            gap: 20,
+            opacity: interpolate(reportSpring, [0, 1], [0, 1], {
               extrapolateLeft: "clamp",
               extrapolateRight: "clamp",
             }),
-            transform: `translateY(${interpolate(headerSpring, [0, 1], [18, 0])}px) scale(${interpolate(headerSpring, [0, 1], [0.98, 1.0])})`,
+            transform: `translateY(${interpolate(reportSpring, [0, 1], [18, 0])}px) scale(${interpolate(reportSpring, [0, 1], [0.98, 1.0])})`,
             willChange: "transform, opacity",
           }}
         >
+          {/* Large Classification Report Image (~860px wide, zoomed on report bottom) */}
           <div
             style={{
-              fontFamily: FONT_MONO,
-              fontSize: 13.5,
-              fontWeight: 600,
-              color: TEXT_MUTED,
-              letterSpacing: "0.1em",
-            }}
-          >
-            05&nbsp;&nbsp;/&nbsp;&nbsp;CURRENT STATUS &amp; ROADMAP
-          </div>
-          <h2
-            style={{
-              margin: "8px 0 0 0",
-              fontFamily: FONT_SANS,
-              fontSize: 40,
-              fontWeight: 700,
-              color: TEXT_PRIMARY,
-              letterSpacing: "-0.025em",
-              lineHeight: 1.18,
-            }}
-          >
-            What&apos;s Built Today — and What&apos;s Next for Final Day
-          </h2>
-        </div>
-
-        {/* 2-Column Split Grid */}
-        <div
-          style={{
-            flex: 1,
-            padding: "24px 88px 0 88px",
-            display: "grid",
-            gridTemplateColumns: "1.1fr 0.9fr",
-            gap: 36,
-            alignItems: "stretch",
-          }}
-        >
-          {/* ══ LEFT COLUMN: COMPLETED ══ */}
-          <div
-            style={{
-              position: "relative",
-              overflow: "hidden",
-              backgroundColor: CARD_BG,
-              border: `1px solid ${CARD_BORDER}`,
+              width: "100%",
+              height: 410,
+              backgroundColor: "#1E1E1E",
+              border: `1.5px solid rgba(16, 185, 129, 0.35)`,
               borderRadius: 12,
-              padding: 28,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
+              overflow: "hidden",
+              boxShadow: "0 20px 50px rgba(0, 0, 0, 0.45)",
+              position: "relative",
             }}
           >
-            {/* Top Emerald Accent Bar (3px) */}
-            <div
+            <Img
+              src={staticFile("demo/yamnet_report.png")}
               style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 3,
-                backgroundColor: EMERALD,
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+                objectPosition: "left bottom",
+                transform: `scale(${reportZoom})`,
+                transformOrigin: "left bottom",
+                display: "block",
+                willChange: "transform",
               }}
             />
+          </div>
 
-            <div>
-              {/* Column Header */}
-              <div
-                style={{
-                  fontFamily: FONT_MONO,
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: EMERALD,
-                  letterSpacing: "0.08em",
-                }}
-              >
-                ✓ COMPLETED &amp; TESTED
-              </div>
+          {/* 3 Animated Metric Gauges / Progress Bars */}
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(3, 1fr)",
+              gap: 18,
+            }}
+          >
+            {YAMNET_GAUGES.map((gauge, idx) => {
+              const gaugeDelay = 34 + idx * 8;
+              const rawProgress = snappySpring(frame, gaugeDelay, fps, 160, 22);
+              const progress = Math.max(0, Math.min(1, rawProgress));
+              const displayValue = Math.round(gauge.pct * progress);
+              const scaleX = (gauge.pct / 100) * progress;
 
-              {/* 3 Completed Items (staggered 6 frames) */}
-              <div
-                style={{
-                  marginTop: 20,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 16,
-                }}
-              >
-                {COMPLETED_LIST.map((item, idx) => {
-                  const itemSpring = snappySpring(frame, 8 + idx * 6, fps);
-                  return (
-                    <div
-                      key={item.title}
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: 14,
-                        opacity: interpolate(itemSpring, [0, 1], [0, 1], {
-                          extrapolateLeft: "clamp",
-                          extrapolateRight: "clamp",
-                        }),
-                        transform: `translateY(${interpolate(itemSpring, [0, 1], [18, 0])}px) scale(${interpolate(itemSpring, [0, 1], [0.98, 1.0])})`,
-                        willChange: "transform, opacity",
-                      }}
-                    >
-                      <CheckIcon />
-                      <div>
-                        <div
-                          style={{
-                            fontFamily: FONT_SANS,
-                            fontSize: 19,
-                            fontWeight: 600,
-                            color: TEXT_PRIMARY,
-                            lineHeight: 1.3,
-                          }}
-                        >
-                          {item.title}
-                        </div>
-                        <div
-                          style={{
-                            marginTop: 4,
-                            fontFamily: FONT_SANS,
-                            fontSize: 14.5,
-                            color: TEXT_MUTED,
-                            lineHeight: 1.4,
-                          }}
-                        >
-                          {item.description}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Bottom Evaluation Proof */}
-            <div
-              style={{
-                marginTop: 20,
-                paddingTop: 20,
-                borderTop: `1px solid ${DIVIDER}`,
-                display: "grid",
-                gridTemplateColumns: "1.45fr 0.85fr",
-                gap: 20,
-                alignItems: "center",
-              }}
-            >
-              {/* Left: YAMNet Classification Report Image */}
-              <div
-                style={{
-                  backgroundColor: "#1E1E1E",
-                  border: `1px solid ${CARD_BORDER}`,
-                  borderRadius: 8,
-                  overflow: "hidden",
-                  height: 204,
-                  position: "relative",
-                }}
-              >
-                <Img
-                  src={staticFile("demo/yamnet_report.png")}
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    objectFit: "cover",
-                    objectPosition: "left bottom",
-                    display: "block",
-                  }}
-                />
-              </div>
-
-              {/* Right: 3 Key Metrics */}
-              <div
-                style={{
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 12,
-                }}
-              >
+              return (
                 <div
+                  key={gauge.label}
                   style={{
-                    fontFamily: FONT_MONO,
-                    fontSize: 11.5,
-                    fontWeight: 600,
-                    color: TEXT_DIM,
-                    letterSpacing: "0.08em",
+                    backgroundColor: CARD_BG,
+                    border: `1px solid ${CARD_BORDER}`,
+                    borderRadius: 10,
+                    padding: "16px 20px",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 10,
                   }}
                 >
-                  EARLY TEST • 1,701 SAMPLES
-                </div>
-
-                {keyMetrics.map((metric) => (
                   <div
-                    key={metric.label}
                     style={{
                       display: "flex",
-                      alignItems: "baseline",
                       justifyContent: "space-between",
-                      borderBottom: `1px solid ${DIVIDER}`,
-                      paddingBottom: 6,
+                      alignItems: "baseline",
                     }}
                   >
                     <span
                       style={{
                         fontFamily: FONT_SANS,
-                        fontSize: 14,
-                        color: TEXT_SECONDARY,
-                      }}
-                    >
-                      {metric.label}
-                    </span>
-                    <span
-                      style={{
-                        fontFamily: FONT_SANS,
-                        fontSize: 22,
-                        fontWeight: 700,
+                        fontSize: 44,
+                        fontWeight: 800,
                         color: EMERALD,
                         fontVariantNumeric: "tabular-nums",
+                        lineHeight: 1.0,
                       }}
                     >
-                      {metric.value}
+                      {displayValue}%
                     </span>
                   </div>
-                ))}
-              </div>
-            </div>
-          </div>
 
-          {/* ══ RIGHT COLUMN: NEXT STEPS TO FINAL DAY ══ */}
-          <div
-            style={{
-              position: "relative",
-              overflow: "hidden",
-              backgroundColor: CARD_BG,
-              border: `1px solid ${CARD_BORDER}`,
-              borderRadius: 12,
-              padding: 28,
-              display: "flex",
-              flexDirection: "column",
-              justifyContent: "space-between",
-              opacity: rightColumnOpacity,
-            }}
-          >
-            {/* Top Electric Blue Accent Bar (3px) */}
-            <div
-              style={{
-                position: "absolute",
-                top: 0,
-                left: 0,
-                right: 0,
-                height: 3,
-                backgroundColor: BLUE,
-              }}
-            />
+                  <div
+                    style={{
+                      fontFamily: FONT_SANS,
+                      fontSize: 15.5,
+                      fontWeight: 500,
+                      color: TEXT_SECONDARY,
+                    }}
+                  >
+                    {gauge.label}
+                  </div>
 
-            <div>
-              {/* Column Header */}
-              <div
-                style={{
-                  fontFamily: FONT_MONO,
-                  fontSize: 13.5,
-                  fontWeight: 700,
-                  color: BLUE_LIGHT,
-                  letterSpacing: "0.08em",
-                }}
-              >
-                → REMAINING TASKS
-              </div>
-
-              {/* 3 Numbered Roadmap Items */}
-              <div
-                style={{
-                  marginTop: 20,
-                  display: "flex",
-                  flexDirection: "column",
-                  gap: 18,
-                }}
-              >
-                {REMAINING_TASKS.map((task, idx) => {
-                  const taskSpring = snappySpring(
-                    frame,
-                    NEXT_STEPS_FOCUS_FRAME + idx * 5,
-                    fps
-                  );
-                  const translateY =
-                    frame >= NEXT_STEPS_FOCUS_FRAME - 8
-                      ? interpolate(taskSpring, [0, 1], [14, 0])
-                      : 0;
-                  const scale =
-                    frame >= NEXT_STEPS_FOCUS_FRAME - 8
-                      ? interpolate(taskSpring, [0, 1], [0.98, 1.0])
-                      : 1.0;
-
-                  return (
+                  {/* Animated Bar */}
+                  <div
+                    style={{
+                      width: "100%",
+                      height: 8,
+                      backgroundColor: TRACK_BG,
+                      borderRadius: 4,
+                      overflow: "hidden",
+                    }}
+                  >
                     <div
-                      key={task.num}
                       style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: 14,
-                        transform: `translateY(${translateY}px) scale(${scale})`,
+                        width: "100%",
+                        height: "100%",
+                        backgroundColor: EMERALD,
+                        borderRadius: 4,
+                        transform: `scaleX(${scaleX})`,
+                        transformOrigin: "left center",
                         willChange: "transform",
                       }}
-                    >
-                      <span
-                        style={{
-                          fontFamily: FONT_MONO,
-                          fontSize: 14,
-                          fontWeight: 600,
-                          color: BLUE_LIGHT,
-                          width: 28,
-                          flexShrink: 0,
-                          marginTop: 3,
-                        }}
-                      >
-                        {task.num}
-                      </span>
-
-                      <div>
-                        <div
-                          style={{
-                            fontFamily: FONT_SANS,
-                            fontSize: 19,
-                            fontWeight: 600,
-                            color: TEXT_PRIMARY,
-                            lineHeight: 1.3,
-                          }}
-                        >
-                          {task.title}
-                        </div>
-                        <div
-                          style={{
-                            marginTop: 4,
-                            fontFamily: FONT_SANS,
-                            fontSize: 14.5,
-                            color: TEXT_MUTED,
-                            lineHeight: 1.45,
-                          }}
-                        >
-                          {task.description}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Bottom: 2 Target Benchmark Metric Boxes */}
-            <div
-              style={{
-                marginTop: 20,
-                paddingTop: 20,
-                borderTop: `1px solid ${DIVIDER}`,
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: 16,
-              }}
-            >
-              {/* Box 1: Target Latency */}
-              <div
-                style={{
-                  backgroundColor: BG,
-                  border: `1px solid ${CARD_BORDER}`,
-                  borderTop: `2px solid ${BLUE}`,
-                  borderRadius: 8,
-                  padding: "16px 20px",
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: FONT_MONO,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: BLUE_LIGHT,
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  TARGET LATENCY
+                    />
+                  </div>
                 </div>
-                <div
-                  style={{
-                    marginTop: 8,
-                    fontFamily: FONT_SANS,
-                    fontSize: 40,
-                    fontWeight: 800,
-                    color: TEXT_PRIMARY,
-                    fontVariantNumeric: "tabular-nums",
-                    lineHeight: 1.05,
-                  }}
-                >
-                  &lt; 15s
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontFamily: FONT_SANS,
-                    fontSize: 13.5,
-                    color: TEXT_MUTED,
-                  }}
-                >
-                  incl. 10s cancel window
-                </div>
-              </div>
-
-              {/* Box 2: Target Recall */}
-              <div
-                style={{
-                  backgroundColor: BG,
-                  border: `1px solid ${CARD_BORDER}`,
-                  borderTop: `2px solid ${EMERALD}`,
-                  borderRadius: 8,
-                  padding: "16px 20px",
-                }}
-              >
-                <div
-                  style={{
-                    fontFamily: FONT_MONO,
-                    fontSize: 12,
-                    fontWeight: 600,
-                    color: EMERALD,
-                    letterSpacing: "0.08em",
-                  }}
-                >
-                  TARGET RECALL
-                </div>
-                <div
-                  style={{
-                    marginTop: 8,
-                    fontFamily: FONT_SANS,
-                    fontSize: 40,
-                    fontWeight: 800,
-                    color: TEXT_PRIMARY,
-                    fontVariantNumeric: "tabular-nums",
-                    lineHeight: 1.05,
-                  }}
-                >
-                  ≥ 85%
-                </div>
-                <div
-                  style={{
-                    marginTop: 6,
-                    fontFamily: FONT_SANS,
-                    fontSize: 13.5,
-                    color: TEXT_MUTED,
-                  }}
-                >
-                  scream &amp; crash trials
-                </div>
-              </div>
-            </div>
+              );
+            })}
           </div>
         </div>
       </div>
@@ -681,20 +479,340 @@ const Part1ProgressRoadmap: React.FC<{ frame: number; fps: number }> = ({
   );
 };
 
-// ─── Part 2: Clean Closing Screen ────────────────────────────
-const Part2Outro: React.FC<{ frame: number; fps: number }> = ({
+// ─── BABAK 2: Next Steps to Final Day (Horizontal Timeline + Giant Targets) ──
+const Babak2Roadmap: React.FC<{ frame: number; fps: number }> = ({
+  frame,
+  fps,
+}) => {
+  const localFrame = Math.max(0, frame - ACT2_START_FRAME);
+
+  // Horizontal slide-in from right (10 frames) + slide-out left into Outro (10 frames)
+  const enterProgress = interpolate(
+    frame,
+    [ACT2_START_FRAME - 4, ACT2_START_FRAME + 6],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+  const exitProgress = interpolate(
+    frame,
+    [OUTRO_START_FRAME - SLIDE_TRANSITION, OUTRO_START_FRAME],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+
+  const actOpacity = Math.min(enterProgress, 1 - exitProgress);
+  const actSlideX =
+    interpolate(enterProgress, [0, 1], [110, 0]) +
+    interpolate(exitProgress, [0, 1], [0, -70]);
+
+  const driftScale = interpolate(
+    frame,
+    [ACT2_START_FRAME, OUTRO_START_FRAME],
+    [1.0, 1.022],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
+
+  // Horizontal timeline progress line draws left -> right (localFrame 8..65)
+  const lineProgress = interpolate(localFrame, [8, 65], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
+  // Giant target benchmarks pop-in (spring damping: 16, stiffness: 200)
+  const target1Spring = spring({
+    frame: localFrame - 72,
+    fps,
+    config: { damping: 16, stiffness: 200, mass: 0.9 },
+  });
+  const target2Spring = spring({
+    frame: localFrame - 84,
+    fps,
+    config: { damping: 16, stiffness: 200, mass: 0.9 },
+  });
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        padding: "20px 88px 0 88px",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        opacity: actOpacity,
+        transform: `translateX(${actSlideX}px) scale(${driftScale})`,
+        transformOrigin: "center center",
+        willChange: "transform, opacity",
+      }}
+    >
+      {/* Top Title */}
+      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+        <div
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            backgroundColor: BLUE,
+            flexShrink: 0,
+          }}
+        />
+        <h2
+          style={{
+            margin: 0,
+            fontFamily: FONT_SANS,
+            fontSize: 42,
+            fontWeight: 800,
+            color: TEXT_PRIMARY,
+            letterSpacing: "-0.025em",
+          }}
+        >
+          Roadmap to Final Day
+        </h2>
+      </div>
+
+      {/* Center: Horizontal 3-Step Animated Timeline */}
+      <div
+        style={{
+          width: 1520,
+          alignSelf: "center",
+          position: "relative",
+          paddingTop: 10,
+        }}
+      >
+        {/* Connecting Track & Blue Progress Line centered through the 84px circles */}
+        <div
+          style={{
+            position: "absolute",
+            top: 52, // 10px pad + 42px half circle
+            left: "16.6%",
+            right: "16.6%",
+            height: 4,
+            backgroundColor: TRACK_BG,
+            borderRadius: 2,
+            overflow: "hidden",
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              height: "100%",
+              backgroundColor: BLUE,
+              transform: `scaleX(${lineProgress})`,
+              transformOrigin: "left center",
+              willChange: "transform",
+            }}
+          />
+        </div>
+
+        {/* 3 Timeline Nodes */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, 1fr)",
+            position: "relative",
+            zIndex: 2,
+          }}
+        >
+          {ROADMAP_TIMELINE.map((step) => {
+            const nodeSpring = snappySpring(
+              localFrame,
+              step.triggerFrame,
+              fps,
+              190,
+              18
+            );
+            const isLit = localFrame >= step.triggerFrame;
+            const nodeLift = isLit
+              ? interpolate(nodeSpring, [0, 1], [10, -4])
+              : 6;
+            const nodeScale = isLit
+              ? interpolate(nodeSpring, [0, 1], [0.92, 1.0])
+              : 0.94;
+
+            return (
+              <div
+                key={step.num}
+                style={{
+                  display: "flex",
+                  flexDirection: "column",
+                  alignItems: "center",
+                  textAlign: "center",
+                  transform: `translateY(${nodeLift}px) scale(${nodeScale})`,
+                  opacity: isLit ? 1 : 0.45,
+                  willChange: "transform, opacity",
+                }}
+              >
+                {/* Large Number Circle (84x84) */}
+                <div
+                  style={{
+                    width: 84,
+                    height: 84,
+                    borderRadius: "50%",
+                    backgroundColor: isLit ? "#1E3A8A" : CARD_BG,
+                    border: `3px solid ${isLit ? BLUE : "#334155"}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    boxShadow: isLit
+                      ? "0 14px 35px rgba(59, 130, 246, 0.25)"
+                      : "none",
+                  }}
+                >
+                  <span
+                    style={{
+                      fontFamily: FONT_MONO,
+                      fontSize: 32,
+                      fontWeight: 700,
+                      color: isLit ? "#FFFFFF" : TEXT_MUTED,
+                    }}
+                  >
+                    {step.num}
+                  </span>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: 22,
+                    fontFamily: FONT_SANS,
+                    fontSize: 28,
+                    fontWeight: 700,
+                    color: TEXT_PRIMARY,
+                    letterSpacing: "-0.015em",
+                  }}
+                >
+                  {step.title}
+                </div>
+                <div
+                  style={{
+                    marginTop: 6,
+                    fontFamily: FONT_SANS,
+                    fontSize: 18,
+                    fontWeight: 400,
+                    color: TEXT_MUTED,
+                  }}
+                >
+                  {step.subtitle}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Bottom: 2 Giant Target Benchmark Numbers Pop-In */}
+      <div
+        style={{
+          width: 1120,
+          alignSelf: "center",
+          marginBottom: 24,
+          display: "grid",
+          gridTemplateColumns: "1fr 1fr",
+          gap: 44,
+        }}
+      >
+        {/* Left Target: < 15s */}
+        <div
+          style={{
+            backgroundColor: CARD_BG,
+            border: `1px solid ${CARD_BORDER}`,
+            borderTop: `3px solid ${CYAN}`,
+            borderRadius: 14,
+            padding: "24px 32px",
+            textAlign: "center",
+            opacity: interpolate(target1Spring, [0, 1], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+            transform: `scale(${interpolate(target1Spring, [0, 1], [0.88, 1.0])})`,
+            willChange: "transform, opacity",
+          }}
+        >
+          <div
+            style={{
+              fontFamily: FONT_SANS,
+              fontSize: 72,
+              fontWeight: 800,
+              color: CYAN,
+              fontVariantNumeric: "tabular-nums",
+              lineHeight: 1.0,
+              letterSpacing: "-0.03em",
+            }}
+          >
+            &lt; 15s
+          </div>
+          <div
+            style={{
+              marginTop: 10,
+              fontFamily: FONT_SANS,
+              fontSize: 20,
+              fontWeight: 500,
+              color: TEXT_SECONDARY,
+            }}
+          >
+            End-to-End Alert Latency
+          </div>
+        </div>
+
+        {/* Right Target: >= 85% */}
+        <div
+          style={{
+            backgroundColor: CARD_BG,
+            border: `1px solid ${CARD_BORDER}`,
+            borderTop: `3px solid ${EMERALD}`,
+            borderRadius: 14,
+            padding: "24px 32px",
+            textAlign: "center",
+            opacity: interpolate(target2Spring, [0, 1], [0, 1], {
+              extrapolateLeft: "clamp",
+              extrapolateRight: "clamp",
+            }),
+            transform: `scale(${interpolate(target2Spring, [0, 1], [0.88, 1.0])})`,
+            willChange: "transform, opacity",
+          }}
+        >
+          <div
+            style={{
+              fontFamily: FONT_SANS,
+              fontSize: 72,
+              fontWeight: 800,
+              color: EMERALD,
+              fontVariantNumeric: "tabular-nums",
+              lineHeight: 1.0,
+              letterSpacing: "-0.03em",
+            }}
+          >
+            ≥ 85%
+          </div>
+          <div
+            style={{
+              marginTop: 10,
+              fontFamily: FONT_SANS,
+              fontSize: 20,
+              fontWeight: 500,
+              color: TEXT_SECONDARY,
+            }}
+          >
+            Distress Detection Recall
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+// ─── BABAK 3: Clean Closing Screen (Outro) ───────────────────
+const Babak3Outro: React.FC<{ frame: number; fps: number }> = ({
   frame,
   fps,
 }) => {
   const localFrame = Math.max(0, frame - OUTRO_START_FRAME);
   const outroOpacity = interpolate(
     frame,
-    [OUTRO_START_FRAME, OUTRO_START_FRAME + OUTRO_FADE_IN_FRAMES],
+    [OUTRO_START_FRAME - 4, OUTRO_START_FRAME + 6],
     [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  // Subtle camera drift on Outro
   const driftScale = interpolate(
     frame,
     [OUTRO_START_FRAME, SCENE5_TOTAL_FRAMES],
@@ -816,6 +934,9 @@ export const Scene5Progress: React.FC = () => {
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
+  const isOutro = frame >= OUTRO_START_FRAME;
+  const headerDotColor = frame >= ACT2_START_FRAME ? BLUE : EMERALD;
+
   return (
     <div
       style={{
@@ -830,15 +951,18 @@ export const Scene5Progress: React.FC = () => {
       {/* Narration */}
       <Audio src={staticFile("audio/05_progress_next.mp3")} volume={1.0} />
 
-      {/* SFX: Whoosh at Scene start & Outro transition */}
+      {/* SFX: Whoosh on Scene start, Babak 2 slide transition, & Outro */}
       <Sequence durationInFrames={32}>
         <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
       </Sequence>
-      <Sequence from={OUTRO_START_FRAME} durationInFrames={32}>
+      <Sequence from={ACT2_START_FRAME - 4} durationInFrames={32}>
+        <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
+      </Sequence>
+      <Sequence from={OUTRO_START_FRAME - 4} durationInFrames={32}>
         <Audio src={staticFile("SFX/woosh.mp3")} trimBefore={3} volume={0.22} />
       </Sequence>
 
-      {/* SFX: Verified chime right as Scene 5 opens on Completed & Tested */}
+      {/* SFX: Verified chime at Scene 5 start */}
       <Sequence from={4} durationInFrames={25}>
         <Audio src={staticFile("SFX/verified.mp3")} volume={0.24} />
       </Sequence>
@@ -865,15 +989,27 @@ export const Scene5Progress: React.FC = () => {
           left: 0,
           right: 0,
           bottom: SAFE_BOTTOM_PX,
+          display: "flex",
+          flexDirection: "column",
         }}
       >
-        {frame <= OUTRO_START_FRAME + 2 && (
-          <Part1ProgressRoadmap frame={frame} fps={fps} />
-        )}
+        {/* Top Bar shown during Babak 1 & Babak 2 */}
+        {!isOutro && <BrandHeader signalColor={headerDotColor} />}
 
-        {frame >= OUTRO_START_FRAME - 2 && (
-          <Part2Outro frame={frame} fps={fps} />
-        )}
+        {/* 3 Full-Screen Acts */}
+        <div style={{ flex: 1, position: "relative" }}>
+          {frame <= ACT2_START_FRAME + 2 && (
+            <Babak1BuiltToday frame={frame} fps={fps} />
+          )}
+
+          {frame >= ACT2_START_FRAME - 6 && frame <= OUTRO_START_FRAME + 2 && (
+            <Babak2Roadmap frame={frame} fps={fps} />
+          )}
+
+          {frame >= OUTRO_START_FRAME - 6 && (
+            <Babak3Outro frame={frame} fps={fps} />
+          )}
+        </div>
       </div>
 
       {/* Subtitles (rock solid) */}
