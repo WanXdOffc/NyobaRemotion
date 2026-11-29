@@ -4,11 +4,19 @@
 // ============================================================
 
 // ─── Team Data ───────────────────────────────────────────────
+
+/**
+ * Set to true once public/team/ photos are added.
+ * When false, member cards render an elegant avatar placeholder instead.
+ */
+export const USE_TEAM_PHOTOS = false;
+
 export interface TeamMember {
   id: string;
   name: string;
   role: string;
-  photo: string; // path relative to public/
+  photo: string;     // path relative to public/
+  initials: string;  // 2-letter abbreviation for placeholder avatar
 }
 
 export const TEAM: TeamMember[] = [
@@ -17,24 +25,28 @@ export const TEAM: TeamMember[] = [
     name: "I Ketut Dharmawan",
     role: "Backend, Spatial & AI Engineer",
     photo: "team/ketut.jpg",
+    initials: "KD",
   },
   {
     id: "artha",
     name: "Ida Bagus Kade Artha Dharmayasa",
     role: "Mobile & Frontend Developer",
     photo: "team/artha.jpg",
+    initials: "AD",
   },
   {
     id: "petrus",
     name: "Petrus M. Sinaga",
     role: "UI/UX Designer & System Analyst",
     photo: "team/petrus.jpg",
+    initials: "PS",
   },
   {
     id: "ronatio",
     name: "Ronatio Br Parhusip",
     role: "User Researcher & QA Lead",
     photo: "team/ronatio.jpg",
+    initials: "RP",
   },
 ];
 
