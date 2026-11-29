@@ -3,50 +3,40 @@
 // DO NOT ALTER verified numbers from VIDEO_SPEC.md
 // ============================================================
 
-// ─── Team Data ───────────────────────────────────────────────
-
-/**
- * Set to true once public/team/ photos are added.
- * When false, member cards render an elegant avatar placeholder instead.
- */
-export const USE_TEAM_PHOTOS = false;
+// ─── Team & Institution Data ─────────────────────────────────
+export const UNIVERSITY = "Universitas Pendidikan Ganesha";
 
 export interface TeamMember {
   id: string;
   name: string;
+  major: string;
   role: string;
-  photo: string;     // path relative to public/
-  initials: string;  // 2-letter abbreviation for placeholder avatar
 }
 
 export const TEAM: TeamMember[] = [
   {
     id: "ketut",
     name: "I Ketut Dharmawan",
+    major: "S1 Computer Science",
     role: "Backend, Spatial & AI Engineer",
-    photo: "team/ketut.jpg",
-    initials: "KD",
   },
   {
     id: "artha",
     name: "Ida Bagus Kade Artha Dharmayasa",
+    major: "S1 Computer Science",
     role: "Mobile & Frontend Developer",
-    photo: "team/artha.jpg",
-    initials: "AD",
   },
   {
     id: "petrus",
     name: "Petrus M. Sinaga",
+    major: "S1 Information System",
     role: "UI/UX Designer & System Analyst",
-    photo: "team/petrus.jpg",
-    initials: "PS",
   },
   {
     id: "ronatio",
     name: "Ronatio Br Parhusip",
+    major: "S1 Information System",
     role: "User Researcher & QA Lead",
-    photo: "team/ronatio.jpg",
-    initials: "RP",
   },
 ];
 
@@ -55,13 +45,34 @@ export interface SurveyItem {
   label: string;
   percentage: number;
   color: string;
+  group: "risk" | "barrier";
 }
 
 export const SURVEY_ITEMS: SurveyItem[] = [
-  { label: "Quiet Streets at Night", percentage: 67.6, color: "#EF4444" },
-  { label: "Poorly Lit Public Areas", percentage: 47.1, color: "#F97316" },
-  { label: "Face Reporting Barriers", percentage: 82.4, color: "#EF4444" },
-  { label: "Don't Know Authority Contacts", percentage: 52.9, color: "#F97316" },
+  {
+    label: "Quiet streets at night",
+    percentage: 67.6,
+    color: "#3B82F6",
+    group: "risk",
+  },
+  {
+    label: "Poorly lit public areas",
+    percentage: 47.1,
+    color: "#38BDF8",
+    group: "risk",
+  },
+  {
+    label: "Experienced reporting barriers",
+    percentage: 82.4,
+    color: "#EF4444",
+    group: "barrier",
+  },
+  {
+    label: "Do not know authority contacts",
+    percentage: 52.9,
+    color: "#F87171",
+    group: "barrier",
+  },
 ];
 
 // ─── Progress & Next Steps ────────────────────────────────────
@@ -112,7 +123,6 @@ export interface SubtitleEntry {
 
 /**
  * Scene 1 subtitles — timed to 01_hook.mp3 (6.80s actual)
- * Split at ~3.4s midpoint (original spec: 0–4.5s / 4.5–9.0s, scaled to 6.8s)
  */
 export const SUBTITLES_SCENE1: SubtitleEntry[] = [
   {
@@ -127,40 +137,52 @@ export const SUBTITLES_SCENE1: SubtitleEntry[] = [
   },
 ];
 
-/** Scene 2 subtitles — timed to 02_intro.mp3 (11.68s actual) */
+/**
+ * Scene 2 subtitles — timed to 02_intro.mp3 (11.68s actual)
+ * Speech segments via silencedetect:
+ *   0.03s – 6.43s: "We're Team Brimstone, presenting AuraSafe for Case 2: Stronger Communities and Everyday Services—"
+ *   6.75s – 11.44s: "an AI-powered acoustic emergency network built to modernize neighborhood safety."
+ */
 export const SUBTITLES_SCENE2: SubtitleEntry[] = [
   {
     startSec: 0.0,
-    endSec: 5.5,
+    endSec: 6.5,
     text: "We're Team Brimstone, presenting AuraSafe for Case 2: Stronger Communities and Everyday Services—",
   },
   {
-    startSec: 5.5,
-    endSec: 11.5,
+    startSec: 6.65,
+    endSec: 11.55,
     text: "an AI-powered acoustic emergency network built to modernize neighborhood safety.",
   },
 ];
 
-/** Scene 3 subtitles — timed to 03_problem_solution.mp3 (31.44s actual) */
+/**
+ * Scene 3 subtitles — timed to 03_problem_solution.mp3 (31.44s actual)
+ * Speech pauses via silencedetect:
+ *   0.00s – 10.35s (pause 10.35–10.88s)
+ *  10.88s – 18.75s (pause 18.75–19.37s) -> SPLIT_FRAME at 19.1s (frame 573)
+ *  19.37s – 22.67s (pause 22.67–23.13s)
+ *  23.13s – 31.25s
+ */
 export const SUBTITLES_SCENE3: SubtitleEntry[] = [
   {
     startSec: 0.0,
-    endSec: 6.5,
+    endSec: 10.55,
     text: "Our survey of 34 residents and students showed 67.6% fear quiet night streets and 47.1% cite poorly lit areas.",
   },
   {
-    startSec: 6.5,
-    endSec: 13.5,
+    startSec: 10.75,
+    endSec: 18.9,
     text: "Meanwhile, 82.4% face reporting barriers, with 52.9% not knowing local authority contacts.",
   },
   {
-    startSec: 13.5,
-    endSec: 19.0,
+    startSec: 19.25,
+    endSec: 22.85,
     text: "AuraSafe bridges night commuters and Linmas guards.",
   },
   {
-    startSec: 19.0,
-    endSec: 31.0,
+    startSec: 23.0,
+    endSec: 31.35,
     text: "Audio runs 100% on-device—keeping user privacy intact, cutting cloud costs, and strengthening community Siskamling.",
   },
 ];

@@ -11,7 +11,7 @@ import { Scene5Progress } from "./scenes/Scene5Progress";
 /**
  * MainVideo — composes all 5 scenes via <Series>.
  *
- * <AbsoluteFill backgroundColor="#0B1120"> provides a solid dark-navy base
+ * <AbsoluteFill backgroundColor="#0B1120"> provides a solid midnight-navy base
  * behind every scene so that fade-in/fade-out transitions never expose the
  * transparent checkerboard canvas.
  *

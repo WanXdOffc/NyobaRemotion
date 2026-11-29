@@ -484,7 +484,6 @@ export const Scene1Hook: React.FC = () => {
       <SubtitleOverlay
         subtitles={SUBTITLES_SCENE1}
         fps={fps}
-        accentColor={accentColor}
       />
 
       {/* ══ LAYER 8: Dark fade-out overlay — covers EVERYTHING including subs ══

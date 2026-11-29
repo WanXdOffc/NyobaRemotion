@@ -1,92 +1,61 @@
 import React from "react";
-import { interpolate, spring, useCurrentFrame } from "remotion";
+import { interpolate, useCurrentFrame } from "remotion";
 import type { SubtitleEntry } from "../config/data";
 
 interface SubtitleOverlayProps {
   subtitles: SubtitleEntry[];
   fps?: number;
-  /** Accent bar color — defaults to Electric Blue */
-  accentColor?: string;
 }
 
-// ─── HighlightedLine ─────────────────────────────────────────
-/**
- * Splits the subtitle text into individual words.
- * Words illuminate progressively left→right over the entry's duration:
- *   - Dim state : rgba(248, 250, 252, 0.45) — readable but quiet
- *   - Lit state : #FFFFFF
- * Uses interpolate() only — no font-size change, no bounce.
- */
-const HighlightedLine: React.FC<{
-  text: string;
-  frame: number;
+const FONT_SANS = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+
+// Dim (#8E8E93) -> Active (#FFFFFF) RGB endpoints
+const DIM_RGB = [142, 142, 147] as const;
+const LIT_RGB = [255, 255, 255] as const;
+
+interface WordTiming {
+  word: string;
   startFrame: number;
-  endFrame: number;
-}> = ({ text, frame, startFrame, endFrame }) => {
-  const words = text.split(" ");
-  const totalSpan = endFrame - startFrame;
-  // Each word lights up over a window of roughly 1/wordCount of the total span
-  const windowPerWord = totalSpan / words.length;
+}
 
-  return (
-    <>
-      {words.map((word, i) => {
-        // Word i starts lighting at: startFrame + i × windowPerWord
-        // and reaches full brightness after one windowPerWord
-        const wordStart = startFrame + i * windowPerWord;
-        const wordEnd = wordStart + windowPerWord;
-
-        const brightness = interpolate(frame, [wordStart, wordEnd], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        });
-
-        // Lerp r,g,b manually to stay on GPU path (no string parsing per frame)
-        // dim = rgba(248,250,252,0.45), lit = rgba(255,255,255,1)
-        const r = Math.round(248 + (255 - 248) * brightness);
-        const g = Math.round(250 + (255 - 250) * brightness);
-        const b = Math.round(252 + (255 - 252) * brightness);
-        const a = 0.45 + (1 - 0.45) * brightness;
-        const color = `rgba(${r},${g},${b},${a})`;
-
-        return (
-          <span
-            key={i}
-            style={{
-              color,
-              // No transform, no font-size change — only color changes
-              // Color is composited by the browser's paint step, not layout
-              marginRight: i < words.length - 1 ? "0.3em" : 0,
-              display: "inline-block",
-            }}
-          >
-            {word}
-          </span>
-        );
-      })}
-    </>
-  );
-};
-
-// ─── SubtitleOverlay ─────────────────────────────────────────
 /**
- * "Clean Progressive Highlight" subtitle renderer.
- *
- * Performance contract:
- *  - Container translates in once per subtitle entry (spring-driven translateY).
- *  - Per-frame work: opacity lerp on wrapper + color lerp per word.
- *  - NO backdropFilter, NO boxShadow, NO filter: blur.
- *  - GPU-composited: only opacity + color mutate per frame.
+ * Computes proportional word start frames based on each word's character length
+ * across the subtitle's [startFrame, endFrame] span.
+ */
+function computeWordTimings(
+  text: string,
+  startFrame: number,
+  endFrame: number
+): WordTiming[] {
+  const words = text.split(" ");
+  const charWeights = words.map((w) => Math.max(1, w.length));
+  const totalChars = charWeights.reduce((acc, len) => acc + len, 0);
+
+  // Leave a brief 3-frame margin before endFrame so the last word finishes lighting
+  const effectiveSpan = Math.max(1, endFrame - startFrame - 3);
+
+  let cumulativeChars = 0;
+  return words.map((word, idx) => {
+    const wordStartFrame =
+      startFrame + (cumulativeChars / totalChars) * effectiveSpan;
+    cumulativeChars += charWeights[idx];
+    return { word, startFrame: wordStartFrame };
+  });
+}
+
+/**
+ * Clean, minimal bottom-center subtitle renderer:
+ * - Matte dark container (`rgba(9, 9, 11, 0.88)`, `1px solid #27272A`)
+ * - Quick 4-frame opacity fade-in/out per line (no slide or bounce)
+ * - Character-weighted progressive word illumination (#8E8E93 -> #FFFFFF)
  */
 export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
   subtitles,
   fps = 30,
-  accentColor = "#3B82F6",
 }) => {
   const frame = useCurrentFrame();
   const currentTimeSec = frame / fps;
 
-  // Active subtitle entry
   const active = subtitles.find(
     (s) => currentTimeSec >= s.startSec && currentTimeSec < s.endSec
   );
@@ -95,9 +64,8 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
 
   const startFrame = active.startSec * fps;
   const endFrame = active.endSec * fps;
-  const fadeFrames = 5;
+  const fadeFrames = 4;
 
-  // Container fade (opacity only — GPU composited)
   const opacity = interpolate(
     frame,
     [startFrame, startFrame + fadeFrames, endFrame - fadeFrames, endFrame],
@@ -105,13 +73,7 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  // Entry slide — spring with heavy damping = smooth, zero bounce
-  const slideProgress = spring({
-    frame: frame - startFrame,
-    fps,
-    config: { damping: 200, stiffness: 180, mass: 1 },
-  });
-  const translateY = interpolate(slideProgress, [0, 1], [8, 0]);
+  const wordTimings = computeWordTimings(active.text, startFrame, endFrame);
 
   return (
     <div
@@ -124,59 +86,57 @@ export const SubtitleOverlay: React.FC<SubtitleOverlayProps> = ({
         justifyContent: "center",
         alignItems: "center",
         opacity,
-        // translateY on this wrapper — single GPU layer, no layout
-        transform: `translateY(${translateY}px)`,
         zIndex: 100,
         pointerEvents: "none",
-        willChange: "transform, opacity",
       }}
     >
-      {/* Pill/card container */}
       <div
         style={{
-          position: "relative",
-          backgroundColor: "rgba(11, 17, 32, 0.88)",
-          border: "1px solid rgba(255, 255, 255, 0.14)",
-          borderRadius: 12,
-          padding: "14px 26px 14px 32px", // extra left for accent bar
-          maxWidth: 1380,
-          textAlign: "left",
-          display: "flex",
-          alignItems: "center",
-          // No boxShadow, no backdropFilter
+          backgroundColor: "rgba(11, 17, 32, 0.90)",
+          border: "1px solid rgba(148, 163, 184, 0.22)",
+          borderRadius: 6,
+          padding: "12px 24px",
+          maxWidth: 1360,
+          textAlign: "center",
         }}
       >
-        {/* Accent bar — static, never re-renders */}
-        <div
-          style={{
-            position: "absolute",
-            left: 0,
-            top: "50%",
-            transform: "translateY(-50%)",
-            width: 4,
-            height: "60%",
-            backgroundColor: accentColor,
-            borderRadius: "0 3px 3px 0",
-          }}
-        />
-
-        {/* Progressive word-highlight text */}
         <span
           style={{
-            fontFamily: "'Inter', 'Plus Jakarta Sans', sans-serif",
-            fontSize: 34,
-            fontWeight: 600,
-            lineHeight: 1.45,
+            fontFamily: FONT_SANS,
+            fontSize: 32,
+            fontWeight: 500,
+            lineHeight: 1.35,
             letterSpacing: "-0.01em",
-            // text-align center via flex justify-content on parent
           }}
         >
-          <HighlightedLine
-            text={active.text}
-            frame={frame}
-            startFrame={startFrame}
-            endFrame={endFrame}
-          />
+          {wordTimings.map((item, i) => {
+            // Brief 2.5-frame color transition per word
+            const progress = interpolate(
+              frame,
+              [item.startFrame, item.startFrame + 2.5],
+              [0, 1],
+              { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+            );
+
+            const r = Math.round(
+              DIM_RGB[0] + (LIT_RGB[0] - DIM_RGB[0]) * progress
+            );
+            const g = Math.round(
+              DIM_RGB[1] + (LIT_RGB[1] - DIM_RGB[1]) * progress
+            );
+            const b = Math.round(
+              DIM_RGB[2] + (LIT_RGB[2] - DIM_RGB[2]) * progress
+            );
+
+            return (
+              <React.Fragment key={i}>
+                <span style={{ color: `rgb(${r},${g},${b})` }}>
+                  {item.word}
+                </span>
+                {i < wordTimings.length - 1 ? " " : null}
+              </React.Fragment>
+            );
+          })}
         </span>
       </div>
     </div>
