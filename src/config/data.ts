@@ -230,26 +230,33 @@ export const SUBTITLES_SCENE4: SubtitleEntry[] = [
   },
 ];
 
-/** Scene 5 subtitles — timed to 05_progress_next.mp3 (28.16s actual) */
+/**
+ * Scene 5 subtitles — timed to 05_progress_next.mp3 (28.16s actual)
+ * Speech pauses via silencedetect:
+ *   0.03s –  8.59s (pause 8.59–9.10s)
+ *   9.10s – 17.12s (pause 17.12–17.65s) -> Right Column highlights at frame 515 (17.17s)
+ *  17.65s – 27.02s (pause 27.02–27.53s) -> OUTRO_START_FRAME at frame 815 (27.17s)
+ *  27.53s – 27.93s "Thank you."
+ */
 export const SUBTITLES_SCENE5: SubtitleEntry[] = [
   {
     startSec: 0.0,
-    endSec: 7.5,
+    endSec: 8.85,
     text: "Honestly, here's where we stand today. Our Supabase PostGIS tables and 500-meter RPC query are tested and working.",
   },
   {
-    startSec: 7.5,
-    endSec: 15.0,
+    startSec: 9.0,
+    endSec: 17.3,
     text: "Our fine-tuned YAMNet models are exported to TFLite with 0.81 baseline accuracy, and core Figma designs are ready.",
   },
   {
-    startSec: 15.0,
-    endSec: 24.5,
+    startSec: 17.5,
+    endSec: 27.15,
     text: "Next, we'll integrate TFLite into Flutter, complete end-to-end realtime routing, and tune for under 15-second latency and 85% recall.",
   },
   {
-    startSec: 24.5,
-    endSec: 27.5,
+    startSec: 27.35,
+    endSec: 28.25,
     text: "Thank you.",
   },
 ];

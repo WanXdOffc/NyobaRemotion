@@ -11,7 +11,7 @@ const FONT_SANS = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
  * Sharp 4-color GDG bracket mark (`< >`) using rounded diagonal capsules:
  * Red #EA4335, Blue #4285F4, Green #34A853, Yellow #FBBC04.
  */
-const GdgBracketLogo: React.FC = () => (
+export const GdgBracketLogo: React.FC = () => (
   <svg
     width={40}
     height={26}
