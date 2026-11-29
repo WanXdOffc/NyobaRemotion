@@ -6,112 +6,69 @@ import {
   OffthreadVideo,
   Sequence,
   spring,
+  staticFile,
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { staticFile } from "remotion";
-import { SCENE_DURATIONS_SEC, FPS } from "../config/timing";
+import { FPS, SCENE_DURATIONS_SEC } from "../config/timing";
 import { SUBTITLES_SCENE1 } from "../config/data";
 import { SubtitleOverlay } from "../components/SubtitleOverlay";
 
-// ─── Constants ────────────────────────────────────────────────
+// ─── Palette ─────────────────────────────────────────────────
 const BG = "#0B1120";
-const BLUE = "#3B82F6";
+const CYAN = "#38BDF8";
 const RED = "#EF4444";
 const TEXT_PRIMARY = "#F8FAFC";
+const TEXT_MUTED = "#94A3B8";
 
-// Phrase split
-const PHRASE2_START_SEC = 3.3;
-const PHRASE2_START_FRAME = Math.round(PHRASE2_START_SEC * FPS);
+const FONT_SANS = "'Inter', -apple-system, BlinkMacSystemFont, sans-serif";
+const FONT_MONO =
+  "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
-// Waveform: 28 bars, anchored BELOW text, above subtitle area
-const BAR_COUNT = 28;
-const BAR_W = 12;
-const BAR_GAP = 9;
-const MAX_BAR_H = 56; // compact row — not fullscreen behind text
-
-// Scene total frames
+// ─── Timing (Synced to 01_hook.mp3 = 6.80s) ─────────────────
+// 0.00s – 2.50s (frame 0..75):   "Quiet street." (calm 41–44 dB #38BDF8)
+// 2.50s – 4.20s (frame 75..126): "Sudden danger." (alert SFX, 89.4 dB #EF4444, 2.5x waveform, shake)
+// 4.20s – 7.07s (frame 126..213):"No time to unlock your phone."
 const SCENE1_TOTAL_FRAMES = Math.ceil(SCENE_DURATIONS_SEC.scene1 * FPS);
+const DANGER_START_FRAME = 75;
+const PHRASE2_START_FRAME = 126;
 
-/**
- * night_walk_bg.mp4 is 5.875s = 176.25 frames.
- * Scene 1 is 7.07s = 213 frames — video is shorter than the scene.
- * We loop the video with durationInFrames = ceil(5.875 * 30) = 177 so that
- * <Loop> repeats it seamlessly instead of showing a blank/checkered frame.
- */
-const BG_VIDEO_FRAMES = Math.ceil(5.875 * FPS); // 177
-
-/** Frames at the END of Scene 1 over which the dark fade-out overlay animates */
+// night_walk_bg.mp4 is 5.875s (177 frames @ 30fps) -> loop cleanly
+const BG_VIDEO_FRAMES = Math.ceil(5.875 * FPS);
+const FADE_IN_FRAMES = 6;
 const FADE_OUT_FRAMES = 6;
+const SAFE_BOTTOM_PX = 160;
 
-// ─── Helpers ──────────────────────────────────────────────────
-function pseudoNoise(idx: number, frame: number): number {
-  const a = Math.sin(idx * 1.618033 + frame * 0.071) * 43758.5453;
-  return a - Math.floor(a);
-}
+// 32 Symmetric Waveform Bars
+const BAR_COUNT = 32;
+const BAR_W = 11;
+const BAR_GAP = 8;
+const MAX_WAVE_H = 82; // Max bar height during danger surge
 
-function barScale(idx: number, frame: number, amplitude: number): number {
-  const t = idx / BAR_COUNT;
-  const w1 = Math.sin(t * Math.PI * 2.5 + frame * 0.09) * 0.45;
-  const w2 = Math.sin(t * Math.PI * 6.1 + frame * 0.13 + 0.8) * 0.25;
-  const w3 = pseudoNoise(idx, frame) * 0.3;
-  const raw = 0.12 + (w1 + w2 + w3) * 0.88;
-  return Math.max(0.05, Math.min(1.0, raw)) * amplitude;
-}
+// Pre-parsed color channels (#38BDF8 -> #EF4444)
+const CYAN_RGB = { r: 0x38, g: 0xbd, b: 0xf8 };
+const RED_RGB = { r: 0xef, g: 0x44, b: 0x44 };
 
-// Pre-parsed channels
-const BLUE_RGB = { r: 0x3b, g: 0x82, b: 0xf6 };
-const RED_RGB  = { r: 0xef, g: 0x44, b: 0x44 };
-
-function mixColor(t: number): string {
-  const r = Math.round(BLUE_RGB.r + (RED_RGB.r - BLUE_RGB.r) * t);
-  const g = Math.round(BLUE_RGB.g + (RED_RGB.g - BLUE_RGB.g) * t);
-  const b = Math.round(BLUE_RGB.b + (RED_RGB.b - BLUE_RGB.b) * t);
+function mixCyanToRed(t: number): string {
+  const r = Math.round(CYAN_RGB.r + (RED_RGB.r - CYAN_RGB.r) * t);
+  const g = Math.round(CYAN_RGB.g + (RED_RGB.g - CYAN_RGB.g) * t);
+  const b = Math.round(CYAN_RGB.b + (RED_RGB.b - CYAN_RGB.b) * t);
   return `rgb(${r},${g},${b})`;
 }
 
-// ─── BackgroundGrid ──────────────────────────────────────────
-/** Memoized — renders once, never touched during playback */
-const BackgroundGrid = React.memo<{ width: number; height: number }>(
-  ({ width, height }) => {
-    const cols = 18;
-    const rows = 10;
-    const cellW = width / cols;
-    const cellH = height / rows;
-    return (
-      <svg
-        style={{ position: "absolute", top: 0, left: 0, opacity: 0.055, pointerEvents: "none" }}
-        width={width}
-        height={height}
-      >
-        {Array.from({ length: cols + 1 }, (_, i) => (
-          <line key={`v${i}`} x1={i * cellW} y1={0} x2={i * cellW} y2={height}
-            stroke="#3B82F6" strokeWidth={0.5} />
-        ))}
-        {Array.from({ length: rows + 1 }, (_, i) => (
-          <line key={`h${i}`} x1={0} y1={i * cellH} x2={width} y2={i * cellH}
-            stroke="#3B82F6" strokeWidth={0.5} />
-        ))}
-      </svg>
-    );
-  }
-);
-
-// ─── WaveformRow ─────────────────────────────────────────────
-/**
- * Compact horizontal waveform row — sits BELOW the main text, ABOVE subtitles.
- * Bars animate via transform:scaleY (GPU, zero layout reflow).
- */
-const WaveformRow: React.FC<{
+// ─── Symmetric Bell-Shaped Waveform Row ──────────────────────
+const SymmetricWaveform: React.FC<{
   frame: number;
-  redMix: number;
-  amplitude: number;
-}> = ({ frame, redMix, amplitude }) => {
-  const totalW = BAR_COUNT * (BAR_W + BAR_GAP) - BAR_GAP;
-  const barColor = mixColor(redMix);
+  dangerMix: number;
+}> = ({ frame, dangerMix }) => {
+  const barColor = mixCyanToRed(dangerMix);
 
-  // Row fade-in
-  const rowOpacity = interpolate(frame, [0, 20], [0, 1], {
+  // Surge multiplier: calm 0.36 -> danger 0.92 (~2.55x taller)
+  const amplitudeMultiplier = interpolate(dangerMix, [0, 1], [0.36, 0.92]);
+  const totalW = BAR_COUNT * (BAR_W + BAR_GAP) - BAR_GAP;
+
+  const rowOpacity = interpolate(frame, [0, 14], [0, 1], {
+    extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
@@ -123,23 +80,26 @@ const WaveformRow: React.FC<{
         justifyContent: "center",
         gap: BAR_GAP,
         width: totalW,
-        height: MAX_BAR_H,
+        height: MAX_WAVE_H,
         opacity: rowOpacity,
       }}
     >
       {Array.from({ length: BAR_COUNT }, (_, i) => {
-        const scale = barScale(i, frame, amplitude);
+        // Symmetric bell envelope with small edge floor so all 32 bars stay visible (zero gaps)
+        const bell = 0.16 + 0.84 * Math.sin((i / 31) * Math.PI);
+        const pulse = 0.35 + 0.65 * Math.abs(Math.sin(frame * 0.22 + i * 0.55));
+        const scaleY = Math.max(0.08, Math.min(1.0, bell * pulse * amplitudeMultiplier));
+
         return (
           <div
             key={i}
             style={{
               width: BAR_W,
-              height: MAX_BAR_H,
-              borderRadius: 4,
+              height: MAX_WAVE_H,
+              borderRadius: 5,
               backgroundColor: barColor,
-              transform: `scaleY(${scale})`,
+              transform: `scaleY(${scaleY})`,
               transformOrigin: "center center",
-              opacity: 0.75 + redMix * 0.15,
               willChange: "transform",
               flexShrink: 0,
             }}
@@ -159,15 +119,26 @@ const KineticWord: React.FC<{
   color?: string;
   size?: number;
   weight?: number;
-}> = ({ word, delay, frame, fps, color = TEXT_PRIMARY, size = 92, weight = 800 }) => {
+}> = ({
+  word,
+  delay,
+  frame,
+  fps,
+  color = TEXT_PRIMARY,
+  size = 104,
+  weight = 800,
+}) => {
   const progress = spring({
     frame: frame - delay,
     fps,
-    config: { damping: 14, stiffness: 160, mass: 0.8 },
+    config: { damping: 16, stiffness: 190, mass: 0.85 },
   });
-  const opacity = interpolate(progress, [0, 1], [0, 1]);
-  const translateY = interpolate(progress, [0, 1], [28, 0]);
-  const scale = interpolate(progress, [0, 1], [0.9, 1]);
+  const opacity = interpolate(progress, [0, 1], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const translateY = interpolate(progress, [0, 1], [24, 0]);
+  const scale = interpolate(progress, [0, 1], [0.92, 1]);
 
   return (
     <span
@@ -178,7 +149,7 @@ const KineticWord: React.FC<{
         color,
         fontSize: size,
         fontWeight: weight,
-        fontFamily: "'Inter', 'Plus Jakarta Sans', sans-serif",
+        fontFamily: FONT_SANS,
         letterSpacing: "-0.03em",
         lineHeight: 1.1,
         marginRight: "0.22em",
@@ -195,31 +166,17 @@ export const Scene1Hook: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps, width, height } = useVideoConfig();
 
-  // ── Blue → Red transition ──
-  const redMix = interpolate(
-    frame,
-    [PHRASE2_START_FRAME - 6, PHRASE2_START_FRAME + 18],
-    [0, 1],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-  );
-
-  // ── Waveform amplitude envelope ──
-  const amplitude = interpolate(
-    frame,
-    [0, 18, 38, SCENE1_TOTAL_FRAMES - 9],
-    [0.15, 0.7, 0.88, 0.82],
-    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
-  );
-
-  // ── Scene fade-in only (fade-out handled by dedicated overlay below) ──
-  const sceneOpacity = interpolate(frame, [0, 8], [0, 1], {
+  // Smooth zoom-in 1.0 -> 1.08 across entire scene
+  const bgScale = interpolate(frame, [0, SCENE1_TOTAL_FRAMES], [1.0, 1.08], {
+    extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
 
-  // ── Dedicated dark fade-out overlay opacity (last FADE_OUT_FRAMES frames) ──
-  // Goes from 0 → 1, covering entire scene including subtitles.
-  // This ensures a clean dark-to-dark transition into Scene 2 with no
-  // transparency bleed-through on the checkerboard canvas.
+  // Scene fade-in & fade-out overlay
+  const sceneOpacity = interpolate(frame, [0, FADE_IN_FRAMES], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
   const fadeOutOverlayOpacity = interpolate(
     frame,
     [SCENE1_TOTAL_FRAMES - FADE_OUT_FRAMES, SCENE1_TOTAL_FRAMES - 1],
@@ -227,39 +184,42 @@ export const Scene1Hook: React.FC = () => {
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
 
-  // ── Background video: very slow zoom 1.0 → 1.06 ──
-  const bgScale = interpolate(frame, [0, SCENE1_TOTAL_FRAMES], [1.0, 1.06], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  // Calm -> Danger transition (starts right at DANGER_START_FRAME = 75)
+  const dangerMix = interpolate(
+    frame,
+    [DANGER_START_FRAME, DANGER_START_FRAME + 10],
+    [0, 1],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
+  );
 
-  // ── Kinetic text ──
-  const phrase1Words = ["Quiet", "street.", "Sudden", "danger."];
-  const phrase2Words = ["No", "time", "to", "unlock", "your", "phone."];
+  // Minimalist Night Telemetry dB readout:
+  // Calm: fluctuates smoothly 41–44 dB -> surges rapidly to 89.4 dB at DANGER_START_FRAME
+  const calmDb = 42.5 + 1.4 * Math.sin(frame * 0.14);
+  const peakDb = 89.4 + 0.15 * Math.sin(frame * 0.45);
+  const currentDb = interpolate(dangerMix, [0, 1], [calmDb, peakDb]).toFixed(1);
+  const telemetryColor = dangerMix > 0.4 ? RED : CYAN;
+  const dotPulse = interpolate(Math.sin(frame * 0.35), [-1, 1], [0.45, 1.0]);
 
+  // Subtle horizontal micro-impact shake (±3px for 6 frames when "Sudden danger." hits)
+  const shakeElapsed = frame - DANGER_START_FRAME;
+  const microShakeX =
+    shakeElapsed >= 0 && shakeElapsed <= 6
+      ? Math.sin(shakeElapsed * 2.5) * 3 * (1 - shakeElapsed / 6)
+      : 0;
+
+  // Phrase transitions
   const phrase1Opacity = interpolate(
     frame,
-    [PHRASE2_START_FRAME - 10, PHRASE2_START_FRAME + 5],
+    [PHRASE2_START_FRAME - 6, PHRASE2_START_FRAME + 4],
     [1, 0],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
   const phrase2Opacity = interpolate(
     frame,
-    [PHRASE2_START_FRAME, PHRASE2_START_FRAME + 8],
+    [PHRASE2_START_FRAME, PHRASE2_START_FRAME + 6],
     [0, 1],
     { extrapolateLeft: "clamp", extrapolateRight: "clamp" }
   );
-
-  // ── Accent color ──
-  const accentColor = redMix > 0.5 ? RED : BLUE;
-
-  // ── Layout heights ──
-  // Safe content zone above subtitle area (bottom:40 + ~90px pill = ~130px clearance)
-  // Typography block: vertically centered in upper 60% of screen
-  // Waveform row: sits at ~68% height mark
-  const typoCenterY = height * 0.40; // text visual center
-  const waveformY = height * 0.66;   // compact waveform row top
-  const subtitleSafeBottom = 160;    // keep everything above this
 
   return (
     <div
@@ -272,17 +232,15 @@ export const Scene1Hook: React.FC = () => {
         opacity: sceneOpacity,
       }}
     >
-      {/* ── Narration ── */}
+      {/* Narration */}
       <Audio src={staticFile("audio/01_hook.mp3")} volume={1.0} />
 
-      {/* ── SFX: Alert chime right as "Sudden danger." springs in (frame 10) ── */}
-      <Sequence from={10} durationInFrames={45}>
-        <Audio src={staticFile("SFX/alert.mp3")} volume={0.22} />
+      {/* SFX: Alert chime synchronized right when "Sudden danger." hits */}
+      <Sequence from={DANGER_START_FRAME} durationInFrames={45}>
+        <Audio src={staticFile("SFX/alert.mp3")} volume={0.25} />
       </Sequence>
 
-      {/* ══ LAYER 0: Background video — looped so it never runs out ══
-           night_walk_bg.mp4 = 5.875s (177 frames). Scene 1 = 7.07s (213 frames).
-           <Loop durationInFrames={177}> repeats the clip seamlessly. */}
+      {/* Layer 0: Looped Background Video with smooth 1.0 -> 1.08 zoom */}
       <div
         style={{
           position: "absolute",
@@ -306,202 +264,213 @@ export const Scene1Hook: React.FC = () => {
         </Loop>
       </div>
 
-      {/* ══ LAYER 1: Dark navy overlay — keeps text super-contrast ══ */}
-      {/* Base vignette: uniform dark overlay */}
+      {/* Layer 1: Dark Navy Scrim (#0B1120 ~0.58) + subtle bottom vignette */}
       <div
         style={{
           position: "absolute",
           inset: 0,
-          backgroundColor: "rgba(11, 17, 32, 0.62)",
+          backgroundColor: "rgba(11, 17, 32, 0.58)",
         }}
       />
-      {/* Bottom gradient: extra dark near subtitle area */}
       <div
         style={{
           position: "absolute",
           bottom: 0,
           left: 0,
           right: 0,
-          height: 320,
+          height: 300,
           background:
-            "linear-gradient(to top, rgba(11,17,32,0.92) 0%, rgba(11,17,32,0.0) 100%)",
+            "linear-gradient(to top, rgba(11, 17, 32, 0.90) 0%, rgba(11, 17, 32, 0) 100%)",
         }}
       />
-      {/* Top gradient: subtle vignette top */}
+
+      {/* Layer 2: Minimalist Night Telemetry (Top Corners) */}
+      <div
+        style={{
+          position: "absolute",
+          top: 44,
+          left: 72,
+          fontFamily: FONT_MONO,
+          fontSize: 14,
+          fontWeight: 500,
+          color: TEXT_MUTED,
+          letterSpacing: "0.08em",
+        }}
+      >
+        22:41 WIB&nbsp;&nbsp;•&nbsp;&nbsp;QUIET STREET
+      </div>
+
+      <div
+        style={{
+          position: "absolute",
+          top: 44,
+          right: 72,
+          display: "flex",
+          alignItems: "center",
+          gap: 10,
+        }}
+      >
+        <div
+          style={{
+            width: 8,
+            height: 8,
+            borderRadius: "50%",
+            backgroundColor: telemetryColor,
+            opacity: dangerMix > 0.4 ? dotPulse : 0.9,
+          }}
+        />
+        <span
+          style={{
+            fontFamily: FONT_MONO,
+            fontSize: 16,
+            fontWeight: 700,
+            color: telemetryColor,
+            fontVariantNumeric: "tabular-nums",
+            letterSpacing: "0.04em",
+          }}
+        >
+          {currentDb} dB
+        </span>
+      </div>
+
+      {/* Layer 3: Safe Main Content Zone (above bottom: 160px) */}
       <div
         style={{
           position: "absolute",
           top: 0,
           left: 0,
           right: 0,
-          height: 160,
-          background:
-            "linear-gradient(to bottom, rgba(11,17,32,0.55) 0%, rgba(11,17,32,0.0) 100%)",
-        }}
-      />
-
-      {/* ══ LAYER 2: Grid (memoized, never re-renders) ══ */}
-      <BackgroundGrid width={width} height={height} />
-
-      {/* ══ LAYER 3: Subtle radial glow — CSS gradient, no filter:blur ══ */}
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `radial-gradient(ellipse 52% 40% at 50% ${Math.round(typoCenterY / height * 100)}%, ${redMix > 0.5 ? "rgba(239,68,68,0.18)" : "rgba(59,130,246,0.18)"} 0%, transparent 70%)`,
-          pointerEvents: "none",
-        }}
-      />
-
-      {/* ══ LAYER 4: Kinetic Typography — upper 40% of screen ══ */}
-      <div
-        style={{
-          position: "absolute",
-          top: typoCenterY - 140, // center block around typoCenterY
-          left: 0,
-          right: 0,
+          bottom: SAFE_BOTTOM_PX,
           display: "flex",
           flexDirection: "column",
           alignItems: "center",
           justifyContent: "center",
+          gap: 54,
         }}
       >
-        {/* Phrase 1: "Quiet street. / Sudden danger." */}
+        {/* Kinetic Typography Block with micro-impact shake */}
         <div
           style={{
-            opacity: phrase1Opacity,
-            textAlign: "center",
-            position: "absolute",
-            left: 0,
-            right: 0,
-            padding: "0 120px",
+            position: "relative",
+            width: "100%",
+            height: 250,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            transform: `translateX(${microShakeX}px)`,
+            willChange: "transform",
           }}
         >
-          <div>
-            {phrase1Words.slice(0, 2).map((word, i) => (
+          {/* Phrase 1: "Quiet street." -> "Sudden danger." */}
+          <div
+            style={{
+              position: "absolute",
+              textAlign: "center",
+              padding: "0 120px",
+              opacity: phrase1Opacity,
+            }}
+          >
+            <div>
               <KineticWord
-                key={`p1a-${i}`}
-                word={word}
-                delay={i * 5}
+                word="Quiet"
+                delay={2}
                 frame={frame}
                 fps={fps}
                 color={TEXT_PRIMARY}
-                size={112}
+                size={108}
                 weight={800}
               />
-            ))}
-          </div>
-          <div>
-            {phrase1Words.slice(2).map((word, i) => (
               <KineticWord
-                key={`p1b-${i}`}
-                word={word}
-                delay={10 + i * 5}
-                frame={frame}
-                fps={fps}
-                color={RED}
-                size={112}
-                weight={800}
-              />
-            ))}
-          </div>
-        </div>
-
-        {/* Phrase 2: "No time to / unlock your phone." */}
-        <div
-          style={{
-            opacity: phrase2Opacity,
-            textAlign: "center",
-            position: "absolute",
-            left: 0,
-            right: 0,
-            padding: "0 120px",
-          }}
-        >
-          <div>
-            {phrase2Words.slice(0, 3).map((word, i) => (
-              <KineticWord
-                key={`p2a-${i}`}
-                word={word}
-                delay={PHRASE2_START_FRAME + i * 4}
+                word="street."
+                delay={8}
                 frame={frame}
                 fps={fps}
                 color={TEXT_PRIMARY}
-                size={100}
-                weight={700}
+                size={108}
+                weight={800}
               />
-            ))}
+            </div>
+
+            {frame >= DANGER_START_FRAME - 2 && (
+              <div style={{ marginTop: 8 }}>
+                <KineticWord
+                  word="Sudden"
+                  delay={DANGER_START_FRAME}
+                  frame={frame}
+                  fps={fps}
+                  color={RED}
+                  size={108}
+                  weight={800}
+                />
+                <KineticWord
+                  word="danger."
+                  delay={DANGER_START_FRAME + 5}
+                  frame={frame}
+                  fps={fps}
+                  color={RED}
+                  size={108}
+                  weight={800}
+                />
+              </div>
+            )}
           </div>
-          <div>
-            {phrase2Words.slice(3).map((word, i) => (
-              <KineticWord
-                key={`p2b-${i}`}
-                word={word}
-                delay={PHRASE2_START_FRAME + 12 + i * 4}
-                frame={frame}
-                fps={fps}
-                color={RED}
-                size={100}
-                weight={700}
-              />
-            ))}
-          </div>
+
+          {/* Phrase 2: "No time to unlock your phone." */}
+          {frame >= PHRASE2_START_FRAME - 2 && (
+            <div
+              style={{
+                position: "absolute",
+                textAlign: "center",
+                padding: "0 120px",
+                opacity: phrase2Opacity,
+              }}
+            >
+              <div>
+                {["No", "time", "to"].map((w, i) => (
+                  <KineticWord
+                    key={w}
+                    word={w}
+                    delay={PHRASE2_START_FRAME + i * 4}
+                    frame={frame}
+                    fps={fps}
+                    color={TEXT_PRIMARY}
+                    size={98}
+                    weight={800}
+                  />
+                ))}
+              </div>
+              <div style={{ marginTop: 8 }}>
+                {["unlock", "your", "phone."].map((w, i) => (
+                  <KineticWord
+                    key={w}
+                    word={w}
+                    delay={PHRASE2_START_FRAME + 12 + i * 4}
+                    frame={frame}
+                    fps={fps}
+                    color={RED}
+                    size={98}
+                    weight={800}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
         </div>
+
+        {/* 32-Bar Symmetric Acoustic Waveform */}
+        <SymmetricWaveform frame={frame} dangerMix={dangerMix} />
       </div>
 
-      {/* ══ LAYER 5: Waveform row — below text, above subtitle safe zone ══ */}
-      <div
-        style={{
-          position: "absolute",
-          // Place waveform at waveformY, ensuring it stays above subtitleSafeBottom
-          top: Math.min(waveformY, height - subtitleSafeBottom - MAX_BAR_H - 12),
-          left: 0,
-          right: 0,
-          display: "flex",
-          justifyContent: "center",
-          alignItems: "center",
-        }}
-      >
-        <WaveformRow
-          frame={frame}
-          redMix={redMix}
-          amplitude={amplitude}
-        />
-      </div>
+      {/* Subtitles */}
+      <SubtitleOverlay subtitles={SUBTITLES_SCENE1} fps={fps} />
 
-      {/* ══ LAYER 6: Thin accent line above waveform ══ */}
-      <div
-        style={{
-          position: "absolute",
-          top: Math.min(waveformY, height - subtitleSafeBottom - MAX_BAR_H - 12) - 14,
-          left: "50%",
-          transform: "translateX(-50%)",
-          width: interpolate(frame, [0, 28], [0, 520], {
-            extrapolateRight: "clamp",
-          }),
-          height: 1.5,
-          backgroundColor: accentColor,
-          borderRadius: 1,
-          opacity: 0.5,
-        }}
-      />
-
-      {/* ══ LAYER 7: Subtitles ══ */}
-      <SubtitleOverlay
-        subtitles={SUBTITLES_SCENE1}
-        fps={fps}
-      />
-
-      {/* ══ LAYER 8: Dark fade-out overlay — covers EVERYTHING including subs ══
-           Fades from opacity:0 → 1 over the last FADE_OUT_FRAMES (12) frames.
-           Sits above all layers so transition to Scene 2 is clean dark-to-dark.
-           Solid #0B1120 matches MainVideo's AbsoluteFill base and Scene 2 bg. */}
+      {/* Dark #0B1120 fade-out overlay (last 6 frames) */}
       {fadeOutOverlayOpacity > 0 && (
         <div
           style={{
             position: "absolute",
             inset: 0,
-            backgroundColor: "#0B1120",
+            backgroundColor: BG,
             opacity: fadeOutOverlayOpacity,
             zIndex: 200,
             pointerEvents: "none",

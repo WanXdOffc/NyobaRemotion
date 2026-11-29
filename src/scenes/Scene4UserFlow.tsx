@@ -1,6 +1,7 @@
 import React from "react";
 import {
   Audio,
+  Easing,
   Img,
   interpolate,
   OffthreadVideo,
@@ -45,9 +46,9 @@ const BABAK2_END = 905; // 20s – 30.17s (~78%): Linmas Web Dashboard & Verific
 const BABAK2_VERIFIED_LOCAL_FRAME = 112;
 const BABAK2_VERIFIED_GLOBAL_FRAME = BABAK1_END + BABAK2_VERIFIED_LOCAL_FRAME;
 
-// Click on "Validasi: Insiden Darurat Nyata" button inside contained linmas_main.png (width: 1020, height: 690)
+// Click on "Validasi: Insiden Darurat Nyata" button after smooth full-width scroll pauses at scrollY=1340
 export const LINMAS_VERIFY_CLICKS: CursorClickPoint[] = [
-  { frame: BABAK2_VERIFIED_GLOBAL_FRAME - 8, x: 53, y: 92 },
+  { frame: BABAK2_VERIFIED_GLOBAL_FRAME - 6, x: 57.6, y: 82.4 },
 ];
 
 const CROSS_FADE = 6;
@@ -553,6 +554,12 @@ const Babak2LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
     extrapolateRight: "clamp",
   });
 
+  const scrollY = interpolate(localFrame, [20, 84], [0, 1340], {
+    easing: Easing.inOut(Easing.cubic),
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+
   const overlaySpring = spring({
     frame: verifiedElapsed,
     fps,
@@ -689,17 +696,18 @@ const Babak2LinmasVerify: React.FC<{ frame: number; fps: number }> = ({
       >
         <BrowserMockup
           src="demo/linmas_main.png"
-          width={1060}
-          height={690}
+          width={1160}
+          height={670}
           url="linmas.aurasafe.app"
-          objectFit="contain"
+          objectFit="cover"
+          scrollY={scrollY}
           viewportBg="#F7F9FF"
           topBanner={topBanner}
           borderAccent={browserBorderAccent}
           overlay={
             <CursorClick
               clicks={LINMAS_VERIFY_CLICKS}
-              initialPos={{ x: 64, y: 74 }}
+              initialPos={{ x: 74, y: 60 }}
             />
           }
         />

@@ -5,12 +5,15 @@
 
 // ─── Team & Institution Data ─────────────────────────────────
 export const UNIVERSITY = "Universitas Pendidikan Ganesha";
+export const GROUP_PHOTO = "team/full_member.jpeg";
 
 export interface TeamMember {
   id: string;
   name: string;
   major: string;
   role: string;
+  photo: string;
+  photoPosition?: string;
 }
 
 export const TEAM: TeamMember[] = [
@@ -19,24 +22,32 @@ export const TEAM: TeamMember[] = [
     name: "I Ketut Dharmawan",
     major: "S1 Computer Science",
     role: "Backend, Spatial & AI Engineer",
+    photo: "team/dharmawan.jpg",
+    photoPosition: "center 18%",
   },
   {
     id: "artha",
     name: "Ida Bagus Kade Artha Dharmayasa",
     major: "S1 Computer Science",
     role: "Mobile & Frontend Developer",
+    photo: "team/artha.jpeg",
+    photoPosition: "center 6%",
   },
   {
     id: "petrus",
     name: "Petrus M. Sinaga",
     major: "S1 Information System",
     role: "UI/UX Designer & System Analyst",
+    photo: "team/petrus.jpeg",
+    photoPosition: "center 14%",
   },
   {
     id: "ronatio",
     name: "Ronatio Br Parhusip",
     major: "S1 Information System",
     role: "User Researcher & QA Lead",
+    photo: "team/ronatio.jpeg",
+    photoPosition: "center 18%",
   },
 ];
 
@@ -123,16 +134,17 @@ export interface SubtitleEntry {
 
 /**
  * Scene 1 subtitles — timed to 01_hook.mp3 (6.80s actual)
+ * Speech pause detected at 2.25s–2.69s right before "sudden danger"
  */
 export const SUBTITLES_SCENE1: SubtitleEntry[] = [
   {
     startSec: 0.0,
-    endSec: 3.3,
+    endSec: 4.2,
     text: "Walking home on a quiet street at night, sudden danger leaves no time",
   },
   {
-    startSec: 3.3,
-    endSec: 6.6,
+    startSec: 4.2,
+    endSec: 6.75,
     text: "to unlock your phone and call for help.",
   },
 ];
